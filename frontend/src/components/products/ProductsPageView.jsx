@@ -25,12 +25,16 @@ function ProductsPageContent({ initialCollection = null }) {
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
 
   // Sync selectedCategory when URL searchParams changes
+  // If no category param in URL, clear selected category so filters reset on page revisit
   useEffect(() => {
     if (searchParams) {
       const catParam = searchParams.get('category') || searchParams.get('categories');
       if (catParam) {
         const firstCat = catParam.includes('||') ? catParam.split('||')[0].trim() : catParam.trim();
         setSelectedCategory(firstCat);
+      } else {
+        // No category in URL — clear the filter so returning to /products shows all products
+        setSelectedCategory(null);
       }
     }
   }, [searchParams]);

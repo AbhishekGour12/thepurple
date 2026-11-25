@@ -163,12 +163,25 @@ export default function AllProductsCatalog({
     }, 150);
   }, []);
 
-  // Update selected category when initialCategory changes
+  // Update selected category when initialCategory changes (null = clear filters)
+  const prevInitialCategoryRef = useRef(undefined);
   useEffect(() => {
+    // Skip on first mount (undefined → initial value) to avoid spurious clear
+    if (prevInitialCategoryRef.current === undefined) {
+      prevInitialCategoryRef.current = initialCategory;
+      return;
+    }
+    prevInitialCategoryRef.current = initialCategory;
+
     if (initialCategory) {
       setSelectedCategories([initialCategory]);
       setCurrentPage(1);
       scrollToCatalog();
+    } else if (initialCategory === null) {
+      // Parent cleared the category (e.g., user navigated back to /products without URL param)
+      setSelectedCategories([]);
+      setSelectedSubcategories([]);
+      setCurrentPage(1);
     }
   }, [initialCategory, scrollToCatalog]);
 
@@ -1746,7 +1759,7 @@ export default function AllProductsCatalog({
                     </Link>
 
                     {/* Details */}
-                    <div style={{ padding: '14px', display: 'flex', flexDirection: 'column', flex: 1 }}>
+                    <div style={{ padding: '14px', display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, overflow: 'hidden' }}>
                       <div
                         style={{
                           fontSize: '11px',
@@ -1754,6 +1767,9 @@ export default function AllProductsCatalog({
                           fontWeight: 700,
                           textTransform: 'uppercase',
                           marginBottom: '4px',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
                         }}
                       >
                         {prod.category}
@@ -1772,7 +1788,7 @@ export default function AllProductsCatalog({
                           WebkitLineClamp: 2,
                           WebkitBoxOrient: 'vertical',
                           overflow: 'hidden',
-                          height: '36px',
+                          minHeight: '36px',
                         }}
                       >
                         {prod.name}
@@ -1804,7 +1820,7 @@ export default function AllProductsCatalog({
                         }}
                       >
                         <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', minWidth: 0 }}>
                             <span style={{ fontSize: '16px', fontWeight: 800, color: '#1E1B4B' }}>₹{prod.price}</span>
                             {prod.originalPrice && prod.originalPrice > prod.price && (
                               <span style={{ fontSize: '11px', color: '#9CA3AF', textDecoration: 'line-through' }}>
@@ -2154,6 +2170,21 @@ export default function AllProductsCatalog({
           .products-catalog-grid {
             grid-template-columns: repeat(2, 1fr) !important;
             gap: 12px !important;
+          }
+          /* Mobile card: smaller padding, tighter font */
+          .product-card-wrap [data-role="card-details"] {
+            padding: 10px !important;
+          }
+          .product-card-wrap [data-role="card-name"] {
+            font-size: 12px !important;
+            height: auto !important;
+            min-height: 30px !important;
+          }
+          .product-card-wrap [data-role="card-price"] {
+            font-size: 13px !important;
+          }
+          .product-card-wrap [data-role="card-category"] {
+            font-size: 10px !important;
           }
         }
       `}</style>
