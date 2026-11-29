@@ -274,32 +274,42 @@ export default function ProductDetailPage({ slug }) {
           let initialSizeId = '';
 
           if (prod.variants && prod.variants.length > 0) {
-            const firstWithColor = prod.variants.find((v) => v.colorId);
-            const firstWithSize = prod.variants.find((v) => v.sizeId);
-            if (firstWithColor) initialColorId = firstWithColor.colorId;
-            if (firstWithSize) initialSizeId = firstWithSize.sizeId;
-          }
+            // 1. Pick from the first variant
+            const firstVar = prod.variants[0];
+            initialColorId = firstVar.colorId || firstVar.color?.id || '';
+            initialSizeId = firstVar.sizeId || firstVar.size?.id || '';
 
-          // Fallback: Check colors assigned directly to product images
-          if (!initialColorId && prod.images && prod.images.length > 0) {
-            const firstImgWithColor = prod.images.find((img) => img.colorId || img.color?.id);
-            if (firstImgWithColor) {
-              initialColorId = firstImgWithColor.colorId || firstImgWithColor.color?.id;
+            // 2. If first variant doesn't have color or size, search other variants
+            if (!initialColorId) {
+              const withColor = prod.variants.find((v) => v.colorId || v.color?.id);
+              if (withColor) initialColorId = withColor.colorId || withColor.color?.id || '';
+            }
+            if (!initialSizeId) {
+              const withSize = prod.variants.find((v) => v.sizeId || v.size?.id);
+              if (withSize) initialSizeId = withSize.sizeId || withSize.size?.id || '';
             }
           }
 
-          // Direct product.colors fallback
-          if (!initialColorId && prod.colors && prod.colors.length > 0) {
-            initialColorId = prod.colors[0]?.id;
+          // Fallback ONLY IF no variants exist or variants have no color/size defined
+          if (!prod.variants || prod.variants.length === 0) {
+            if (!initialColorId && prod.images && prod.images.length > 0) {
+              const firstImgWithColor = prod.images.find((img) => img.colorId || img.color?.id);
+              if (firstImgWithColor) {
+                initialColorId = firstImgWithColor.colorId || firstImgWithColor.color?.id || '';
+              }
+            }
+
+            if (!initialColorId && prod.colors && prod.colors.length > 0) {
+              initialColorId = prod.colors[0]?.id || '';
+            }
+
+            if (!initialSizeId && prod.sizes && prod.sizes.length > 0) {
+              initialSizeId = prod.sizes[0]?.id || '';
+            }
           }
 
-          // Direct product.sizes fallback
-          if (!initialSizeId && prod.sizes && prod.sizes.length > 0) {
-            initialSizeId = prod.sizes[0]?.id;
-          }
-
-          if (initialColorId) setSelectedColorId(initialColorId);
-          if (initialSizeId) setSelectedSizeId(initialSizeId);
+          setSelectedColorId(initialColorId || '');
+          setSelectedSizeId(initialSizeId || '');
 
           // Fetch Related Products from same subcategory/category
           const categorySlug = prod.subcategory?.category?.slug || prod.subcategory?.categoryId;
@@ -332,8 +342,10 @@ export default function ProductDetailPage({ slug }) {
   const availableColors = useMemo(() => {
     const map = new Map();
 
-    // 1. From variants (if any)
-    if (product?.variants && product.variants.length > 0) {
+    const variantsHaveColor = product?.variants?.some((v) => v.colorId || v.color?.id);
+
+    // 1. From variants (if any variants have colors defined)
+    if (product?.variants && product.variants.length > 0 && variantsHaveColor) {
       product.variants.forEach((v) => {
         const cId = v.color?.id || v.colorId;
         if (cId && !map.has(cId)) {
@@ -347,9 +359,15 @@ export default function ProductDetailPage({ slug }) {
           });
         }
       });
+      return Array.from(map.values());
     }
 
-    // 2. From product images tagged with color (for products without variants or image-specific colors)
+    // If product has variants, but NO variants have colors, do not show artificial color swatches
+    if (product?.variants && product.variants.length > 0 && !variantsHaveColor) {
+      return [];
+    }
+
+    // 2. For products WITHOUT variants: Check images tagged with color
     if (product?.images && product.images.length > 0) {
       product.images.forEach((img) => {
         const cId = img.colorId || img.color?.id;
@@ -372,8 +390,8 @@ export default function ProductDetailPage({ slug }) {
       });
     }
 
-    // 3. From direct product.colors array (if provided)
-    if (product?.colors && Array.isArray(product.colors)) {
+    // 3. From direct product.colors array (if provided and no variants)
+    if (map.size === 0 && product?.colors && Array.isArray(product.colors)) {
       product.colors.forEach((c) => {
         if (c && c.id && !map.has(c.id)) {
           map.set(c.id, {
@@ -394,25 +412,31 @@ export default function ProductDetailPage({ slug }) {
 
     // 1. From variants if present
     if (product?.variants && product.variants.length > 0) {
-      const matchingVariants = selectedColorId
-        ? product.variants.filter((v) => !v.colorId || v.colorId === selectedColorId)
+      const variantsWithColors = product.variants.filter((v) => v.colorId || v.color?.id);
+      
+      // If a color is selected and variants actually have colors, filter variants for that color
+      const matchingVariants = (selectedColorId && variantsWithColors.length > 0)
+        ? product.variants.filter((v) => (v.colorId === selectedColorId || v.color?.id === selectedColorId))
         : product.variants;
 
-      const targetVariants = matchingVariants.some((v) => v.size || v.sizeId) ? matchingVariants : product.variants;
+      const targetVariants = matchingVariants.some((v) => v.size || v.sizeId)
+        ? matchingVariants
+        : product.variants;
 
       targetVariants.forEach((v) => {
         const sId = v.size?.id || v.sizeId;
         if (sId && !map.has(sId)) {
+          const directSize = product.sizes?.find((sz) => sz.id === sId);
           map.set(sId, {
             id: sId,
-            name: v.size?.name || v.name || 'Standard',
-            code: v.size?.code || v.size?.name || 'STD',
+            name: v.size?.name || directSize?.name || v.name || 'Standard',
+            code: v.size?.code || directSize?.code || v.size?.name || 'STD',
           });
         }
       });
     }
 
-    // 2. From direct product.sizes (when no variants or direct sizes exist)
+    // 2. From direct product.sizes (if no sizes from variants found or direct sizes exist)
     if (product?.sizes && Array.isArray(product.sizes)) {
       product.sizes.forEach((s) => {
         if (s && s.id && !map.has(s.id)) {
@@ -449,18 +473,38 @@ export default function ProductDetailPage({ slug }) {
     }));
   }, [product?.attributeValues]);
 
-  // Current active matching variant
+  // Current active matching variant (Drives price, MRP, offer, stock, and SKU)
   const activeVariant = useMemo(() => {
     if (!product?.variants || product.variants.length === 0) return null;
+
+    const variantsHaveColor = product.variants.some((v) => v.colorId || v.color?.id);
+    const variantsHaveSize = product.variants.some((v) => v.sizeId || v.size?.id);
+
+    // 1. Exact match for both selected color AND selected size
     const exactMatch = product.variants.find((v) => {
-      const matchesColor = selectedColorId ? v.colorId === selectedColorId : true;
-      const matchesSize = selectedSizeId ? v.sizeId === selectedSizeId : true;
+      const vColorId = v.colorId || v.color?.id || null;
+      const vSizeId = v.sizeId || v.size?.id || null;
+
+      const matchesColor = (variantsHaveColor && selectedColorId) ? vColorId === selectedColorId : true;
+      const matchesSize = (variantsHaveSize && selectedSizeId) ? vSizeId === selectedSizeId : true;
+
       return matchesColor && matchesSize;
     });
     if (exactMatch) return exactMatch;
 
+    // 2. If user selected a specific size, find variant matching that size
+    if (selectedSizeId) {
+      const sizeMatch = product.variants.find(
+        (v) => (v.sizeId === selectedSizeId || v.size?.id === selectedSizeId)
+      );
+      if (sizeMatch) return sizeMatch;
+    }
+
+    // 3. If user selected a specific color, find variant matching that color
     if (selectedColorId) {
-      const colorMatch = product.variants.find((v) => v.colorId === selectedColorId);
+      const colorMatch = product.variants.find(
+        (v) => (v.colorId === selectedColorId || v.color?.id === selectedColorId)
+      );
       if (colorMatch) return colorMatch;
     }
 
@@ -486,7 +530,8 @@ export default function ProductDetailPage({ slug }) {
             id: `variant-${v.id}`,
             imageUrl: v.imageUrl,
             altText: v.name || product.name,
-            colorId: v.colorId || null,
+            colorId: v.colorId || v.color?.id || null,
+            sizeId: v.sizeId || v.size?.id || null,
             isPrimary: false,
           });
         }
@@ -520,11 +565,11 @@ export default function ProductDetailPage({ slug }) {
 
     // Auto-sync size for this color if previous size doesn't exist on new color
     if (product?.variants && product.variants.length > 0) {
-      const colorVariants = product.variants.filter((v) => v.colorId === colorId);
+      const colorVariants = product.variants.filter((v) => (v.colorId === colorId || v.color?.id === colorId));
       if (colorVariants.length > 0) {
-        const stillValidSize = colorVariants.some((v) => v.sizeId === selectedSizeId);
-        if (!stillValidSize && colorVariants[0].sizeId) {
-          setSelectedSizeId(colorVariants[0].sizeId);
+        const stillValidSize = colorVariants.some((v) => (v.sizeId === selectedSizeId || v.size?.id === selectedSizeId));
+        if (!stillValidSize && (colorVariants[0].sizeId || colorVariants[0].size?.id)) {
+          setSelectedSizeId(colorVariants[0].sizeId || colorVariants[0].size?.id);
         }
       }
     }
@@ -537,11 +582,47 @@ export default function ProductDetailPage({ slug }) {
       setSelectedImageIdx(colorImgIdx);
     } else {
       // If variant has a matching imageUrl in the gallery
-      const matchingVariant = product?.variants?.find((v) => v.colorId === colorId);
+      const matchingVariant = product?.variants?.find((v) => (v.colorId === colorId || v.color?.id === colorId) && v.imageUrl);
       if (matchingVariant?.imageUrl) {
         const variantImgIdx = galleryImageObjects.findIndex((img) => img.imageUrl === matchingVariant.imageUrl);
         if (variantImgIdx !== -1) {
           setSelectedImageIdx(variantImgIdx);
+        }
+      }
+    }
+  };
+
+  // Size Switcher Handler: switches size, updates active variant (price, offer, stock), syncs color & flips image if applicable
+  const handleSelectSize = (sizeId) => {
+    setIsHoverZooming(false);
+    setSelectedSizeId(sizeId);
+
+    if (product?.variants && product.variants.length > 0) {
+      // Find variant matching this size and current color
+      let matchingVar = product.variants.find((v) => {
+        const vSizeId = v.sizeId || v.size?.id;
+        const vColorId = v.colorId || v.color?.id;
+        const matchesSize = vSizeId === sizeId;
+        const matchesColor = selectedColorId ? vColorId === selectedColorId : true;
+        return matchesSize && matchesColor;
+      });
+
+      // If no variant with current color + new size, find any variant with this size and auto-sync color
+      if (!matchingVar) {
+        matchingVar = product.variants.find((v) => (v.sizeId === sizeId || v.size?.id === sizeId));
+        if (matchingVar) {
+          const varColorId = matchingVar.colorId || matchingVar.color?.id;
+          if (varColorId && varColorId !== selectedColorId) {
+            setSelectedColorId(varColorId);
+          }
+        }
+      }
+
+      // If matching variant has its own image, flip gallery to that image!
+      if (matchingVar?.imageUrl) {
+        const varImgIdx = galleryImageObjects.findIndex((img) => img.imageUrl === matchingVar.imageUrl);
+        if (varImgIdx !== -1) {
+          setSelectedImageIdx(varImgIdx);
         }
       }
     }
@@ -556,6 +637,10 @@ export default function ProductDetailPage({ slug }) {
     const clickedColorId = clickedImg?.colorId || clickedImg?.color?.id;
     if (clickedColorId && clickedColorId !== selectedColorId) {
       setSelectedColorId(clickedColorId);
+    }
+    const clickedSizeId = clickedImg?.sizeId;
+    if (clickedSizeId && clickedSizeId !== selectedSizeId) {
+      setSelectedSizeId(clickedSizeId);
     }
   };
 
@@ -1660,8 +1745,11 @@ export default function ProductDetailPage({ slug }) {
             {availableSizes.length > 0 && (
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
-                  <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#374151' }}>
-                    Select Size / Dimension:
+                  <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#374151', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span>Size / Dimension:</span>
+                    <span style={{ fontWeight: 800, color: '#7E22CE' }}>
+                      {formatSizeLabel(availableSizes.find((s) => s.id === selectedSizeId)?.name, selectedUnit) || 'Select Size'}
+                    </span>
                   </div>
 
                   {/* Clean Unit Switcher (Inch | CM | Meter) */}
@@ -1697,11 +1785,25 @@ export default function ProductDetailPage({ slug }) {
                   {availableSizes.map((s) => {
                     const isSelected = s.id === selectedSizeId;
                     const cleanLabel = formatSizeLabel(s.name, selectedUnit);
+
+                    // Find variant matching this size for price hint (if variants have different prices)
+                    const varForSize = product?.variants?.find((v) => {
+                      const vSizeId = v.sizeId || v.size?.id;
+                      const vColorId = v.colorId || v.color?.id;
+                      const matchesSize = vSizeId === s.id;
+                      const matchesColor = selectedColorId ? vColorId === selectedColorId : true;
+                      return matchesSize && matchesColor;
+                    }) || product?.variants?.find((v) => (v.sizeId || v.size?.id) === s.id);
+
+                    const sizeSalePrice = varForSize?.salePrice !== undefined && varForSize?.salePrice !== null && varForSize?.salePrice !== ''
+                      ? parseFloat(varForSize.salePrice)
+                      : null;
+
                     return (
                       <button
                         key={s.id}
                         type="button"
-                        onClick={() => setSelectedSizeId(s.id)}
+                        onClick={() => handleSelectSize(s.id)}
                         style={{
                           padding: '8px 16px',
                           borderRadius: '10px',
@@ -1713,9 +1815,24 @@ export default function ProductDetailPage({ slug }) {
                           cursor: 'pointer',
                           boxShadow: isSelected ? '0 4px 10px rgba(126, 34, 206, 0.25)' : 'none',
                           transition: 'all 0.15s ease',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
                         }}
                       >
-                        {cleanLabel}
+                        <span>{cleanLabel}</span>
+                        {sizeSalePrice !== null && availableSizes.length > 1 && (
+                          <span
+                            style={{
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              color: isSelected ? '#F3E8FF' : '#7E22CE',
+                              opacity: 0.9,
+                            }}
+                          >
+                            ₹{sizeSalePrice.toLocaleString('en-IN')}
+                          </span>
+                        )}
                       </button>
                     );
                   })}

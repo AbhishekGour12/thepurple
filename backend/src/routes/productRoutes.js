@@ -645,13 +645,17 @@ router.get(
 
     const prodJson = product.toJSON();
 
-    // 1. Populate direct colors if product.colorIds has entries or images have colorId
+    // 1. Populate direct colors if product.colorIds has entries, images have colorId, or variants have colorId
     const imageColorIds = (prodJson.images || [])
       .map((img) => img.colorId)
       .filter(Boolean);
+    const variantColorIds = (prodJson.variants || [])
+      .map((v) => v.colorId || v.color?.id)
+      .filter(Boolean);
     const allColorIds = Array.from(new Set([
       ...(Array.isArray(prodJson.colorIds) ? prodJson.colorIds : []),
-      ...imageColorIds
+      ...imageColorIds,
+      ...variantColorIds,
     ]));
 
     if (allColorIds.length > 0) {
@@ -664,10 +668,18 @@ router.get(
       prodJson.colors = [];
     }
 
-    // 2. Populate direct sizes if product.sizeIds has entries
-    if (Array.isArray(prodJson.sizeIds) && prodJson.sizeIds.length > 0) {
+    // 2. Populate direct sizes if product.sizeIds has entries or variants have sizeId
+    const variantSizeIds = (prodJson.variants || [])
+      .map((v) => v.sizeId || v.size?.id)
+      .filter(Boolean);
+    const allSizeIds = Array.from(new Set([
+      ...(Array.isArray(prodJson.sizeIds) ? prodJson.sizeIds : []),
+      ...variantSizeIds,
+    ]));
+
+    if (allSizeIds.length > 0) {
       const directSizes = await Size.findAll({
-        where: { id: prodJson.sizeIds },
+        where: { id: allSizeIds },
         attributes: ['id', 'name', 'code'],
       });
       prodJson.sizes = directSizes;

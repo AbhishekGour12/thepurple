@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { User, ShoppingCart, ChevronDown, Heart, Menu } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { User, ShoppingCart, ChevronDown, Heart, Menu, Search, X, Sparkles } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
 import { restoreCustomerSession, logoutCustomerUser } from '@/store/slices/authSlice';
 import ProfileDropdown from './ProfileDropdown';
@@ -12,6 +12,7 @@ import { getLocalInterests } from '@/lib/api/interests';
 
 export default function MainHeader() {
   const pathname = usePathname();
+  const router = useRouter();
   const dispatch = useDispatch();
   const customerUser = useSelector((state) => state.auth?.customer?.user);
   const savedCount = useSelector((state) => state.wishlist?.totalCount || 0);
@@ -23,6 +24,94 @@ export default function MainHeader() {
   const dropdownContainerRef = useRef(null);
   const closeTimeoutRef = useRef(null);
 
+  // ── Search State ──────────────────────────────────────────────
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [suggestionsLoading, setSuggestionsLoading] = useState(false);
+  const searchInputRef = useRef(null);
+  const searchPanelRef = useRef(null);
+  const suggestionsTimerRef = useRef(null);
+
+  // Focus input when search bar opens
+  useEffect(() => {
+    if (isSearchOpen && searchInputRef.current) {
+      setTimeout(() => searchInputRef.current?.focus(), 80);
+    }
+    if (!isSearchOpen) {
+      setSearchQuery('');
+      setSuggestions([]);
+    }
+  }, [isSearchOpen]);
+
+  // Close search on route change
+  useEffect(() => {
+    setIsSearchOpen(false);
+  }, [pathname]);
+
+  // Click-outside to close search panel
+  useEffect(() => {
+    if (!isSearchOpen) return;
+    const handleOutside = (e) => {
+      if (searchPanelRef.current && !searchPanelRef.current.contains(e.target)) {
+        setIsSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [isSearchOpen]);
+
+  // Escape key closes search
+  useEffect(() => {
+    const handleKey = (e) => {
+      if (e.key === 'Escape') setIsSearchOpen(false);
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, []);
+
+  // Debounced live suggestions fetch
+  useEffect(() => {
+    if (suggestionsTimerRef.current) clearTimeout(suggestionsTimerRef.current);
+    const q = searchQuery.trim();
+    if (!q || q.length < 2) {
+      setSuggestions([]);
+      return;
+    }
+    suggestionsTimerRef.current = setTimeout(async () => {
+      setSuggestionsLoading(true);
+      try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api/v1';
+        const res = await fetch(`${apiUrl}/products?search=${encodeURIComponent(q)}&limit=6&page=1`);
+        const json = await res.json();
+        if (json.success && Array.isArray(json.data?.products)) {
+          setSuggestions(json.data.products.slice(0, 6));
+        } else {
+          setSuggestions([]);
+        }
+      } catch {
+        setSuggestions([]);
+      } finally {
+        setSuggestionsLoading(false);
+      }
+    }, 260);
+  }, [searchQuery]);
+
+  // Navigate to products page with search query
+  const handleSearchSubmit = (overrideQuery) => {
+    const q = (overrideQuery !== undefined ? overrideQuery : searchQuery).trim();
+    if (!q) return;
+    setIsSearchOpen(false);
+    router.push(`/products?search=${encodeURIComponent(q)}`);
+  };
+
+  // Click a suggestion → go to product detail page
+  const handleSuggestionClick = (prod) => {
+    setIsSearchOpen(false);
+    router.push(`/products/${prod.slug || prod.id}`);
+  };
+
+  // ── Account dropdown ──────────────────────────────────────────
   // Restore customer session on initial render
   useEffect(() => {
     dispatch(restoreCustomerSession());
@@ -35,11 +124,8 @@ export default function MainHeader() {
         setIsDropdownOpen(false);
       }
     };
-
     document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
   const handleMouseEnter = () => {
@@ -75,17 +161,24 @@ export default function MainHeader() {
     { label: 'Contact Us', href: '/contact' },
   ];
 
+  const QUICK_SEARCHES = ['Jewellery', 'Earrings', 'Rings', 'Teddy Bears', 'New Arrivals', 'Best Sellers'];
+
   return (
     <header
       style={{
         backgroundColor: '#FFFFFF',
-        borderBottom: '1px solid #E8E1F5',
+        borderBottom: isSearchOpen ? '1px solid #EDE9FE' : '1px solid #E8E1F5',
         position: 'sticky',
         top: 0,
         zIndex: 45,
-        boxShadow: '0 2px 10px rgba(109, 40, 217, 0.03)',
+        boxShadow: isSearchOpen
+          ? '0 8px 32px rgba(109, 40, 217, 0.12)'
+          : '0 2px 10px rgba(109, 40, 217, 0.03)',
+        transition: 'box-shadow 0.25s ease, border-color 0.25s ease',
       }}
+      ref={searchPanelRef}
     >
+      {/* ── Main Navbar Row ───────────────────────────────────────── */}
       <div
         className="header-main-container"
         style={{
@@ -230,8 +323,50 @@ export default function MainHeader() {
           })}
         </nav>
 
-        {/* 3. Right Action Items (Wishlist, Account & Cart) */}
+        {/* 3. Right Action Items (Search, Wishlist, Account & Cart) */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexShrink: 0 }}>
+
+          {/* ── Search Toggle Icon Button ── */}
+          <button
+            type="button"
+            onClick={() => setIsSearchOpen((prev) => !prev)}
+            aria-label={isSearchOpen ? 'Close search' : 'Open search'}
+            title="Search products"
+            style={{
+              width: '38px',
+              height: '38px',
+              borderRadius: '50%',
+              backgroundColor: isSearchOpen ? '#7E22CE' : '#F5F3FF',
+              border: isSearchOpen ? '1.5px solid #7E22CE' : '1.5px solid #E9D5FF',
+              color: isSearchOpen ? '#FFFFFF' : '#6D28D9',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+              transition: 'all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1)',
+              boxShadow: isSearchOpen ? '0 4px 14px rgba(126, 34, 206, 0.35)' : 'none',
+              transform: isSearchOpen ? 'scale(1.08)' : 'scale(1)',
+            }}
+            onMouseEnter={(e) => {
+              if (!isSearchOpen) {
+                e.currentTarget.style.backgroundColor = '#EDE9FE';
+                e.currentTarget.style.transform = 'scale(1.08)';
+              }
+            }}
+            onMouseLeave={(e) => {
+              if (!isSearchOpen) {
+                e.currentTarget.style.backgroundColor = '#F5F3FF';
+                e.currentTarget.style.transform = 'scale(1)';
+              }
+            }}
+          >
+            {isSearchOpen
+              ? <X size={17} strokeWidth={2.5} />
+              : <Search size={17} strokeWidth={2.2} />
+            }
+          </button>
+
           {/* Wishlist Link */}
           <Link
             href="/wishlist"
@@ -283,7 +418,7 @@ export default function MainHeader() {
             <span style={{ fontSize: '13px', fontWeight: 600 }}>Wishlist</span>
           </Link>
 
-          {/* Account Container with Hover + Click Dropdown (Does not redirect to login page on click) */}
+          {/* Account Container with Hover + Click Dropdown */}
           <div
             ref={dropdownContainerRef}
             style={{ position: 'relative' }}
@@ -437,6 +572,326 @@ export default function MainHeader() {
         </div>
       </div>
 
+      {/* ── Animated Search Panel (slides down below navbar) ─────── */}
+      <div
+        className="navbar-search-panel"
+        style={{
+          overflow: 'hidden',
+          maxHeight: isSearchOpen ? '480px' : '0',
+          transition: 'max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.28s ease',
+          opacity: isSearchOpen ? 1 : 0,
+          backgroundColor: '#FFFFFF',
+          borderTop: isSearchOpen ? '1px solid #EDE9FE' : '1px solid transparent',
+        }}
+      >
+        <div
+          style={{
+            maxWidth: '1420px',
+            margin: '0 auto',
+            padding: '18px 24px 22px',
+          }}
+        >
+          {/* Search Input Row */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              backgroundColor: '#FAF5FF',
+              border: '2px solid #C084FC',
+              borderRadius: '16px',
+              padding: '0 16px',
+              boxShadow: '0 4px 20px rgba(192, 132, 252, 0.15)',
+            }}
+          >
+            <Search size={20} color="#9333EA" strokeWidth={2.2} style={{ flexShrink: 0 }} />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleSearchSubmit();
+              }}
+              placeholder="Search products, categories, collections…"
+              style={{
+                flex: 1,
+                border: 'none',
+                outline: 'none',
+                backgroundColor: 'transparent',
+                fontSize: '15px',
+                fontWeight: 500,
+                color: '#1E1B4B',
+                padding: '14px 0',
+                letterSpacing: '-0.01em',
+              }}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setSuggestions([]);
+                  searchInputRef.current?.focus();
+                }}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  color: '#9CA3AF',
+                  padding: '4px',
+                  borderRadius: '50%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <X size={15} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleSearchSubmit()}
+              style={{
+                padding: '8px 20px',
+                borderRadius: '10px',
+                backgroundColor: '#7E22CE',
+                color: '#FFFFFF',
+                border: 'none',
+                fontSize: '13px',
+                fontWeight: 700,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                flexShrink: 0,
+                boxShadow: '0 2px 10px rgba(126, 34, 206, 0.3)',
+                transition: 'background-color 0.15s ease',
+                whiteSpace: 'nowrap',
+              }}
+              onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#6B21A8')}
+              onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#7E22CE')}
+            >
+              <Search size={14} />
+              <span>Search</span>
+            </button>
+          </div>
+
+          {/* Quick Tag Shortcuts — shown when no query typed */}
+          {!searchQuery && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                marginTop: '14px',
+                flexWrap: 'wrap',
+              }}
+            >
+              <span style={{ fontSize: '12px', color: '#9CA3AF', fontWeight: 600, marginRight: '4px' }}>
+                Popular:
+              </span>
+              {QUICK_SEARCHES.map((tag) => (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => handleSearchSubmit(tag)}
+                  style={{
+                    padding: '5px 13px',
+                    borderRadius: '20px',
+                    backgroundColor: '#F3E8FF',
+                    border: '1px solid #E9D5FF',
+                    color: '#7E22CE',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    transition: 'all 0.15s ease',
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.backgroundColor = '#7E22CE';
+                    e.currentTarget.style.color = '#FFFFFF';
+                    e.currentTarget.style.borderColor = '#7E22CE';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.backgroundColor = '#F3E8FF';
+                    e.currentTarget.style.color = '#7E22CE';
+                    e.currentTarget.style.borderColor = '#E9D5FF';
+                  }}
+                >
+                  {tag}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Live Suggestions */}
+          {searchQuery.trim().length >= 2 && (
+            <div style={{ marginTop: '12px' }}>
+              {suggestionsLoading ? (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '12px 4px',
+                    color: '#9CA3AF',
+                    fontSize: '13px',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: '16px',
+                      height: '16px',
+                      borderRadius: '50%',
+                      border: '2.5px solid #C084FC',
+                      borderTopColor: 'transparent',
+                      flexShrink: 0,
+                      animation: 'navbar-search-spin 0.65s linear infinite',
+                    }}
+                  />
+                  Searching for &ldquo;{searchQuery}&rdquo;&hellip;
+                </div>
+              ) : suggestions.length > 0 ? (
+                <div
+                  style={{
+                    backgroundColor: '#FFFFFF',
+                    border: '1.5px solid #EDE9FE',
+                    borderRadius: '14px',
+                    overflow: 'hidden',
+                    boxShadow: '0 6px 24px rgba(109, 40, 217, 0.08)',
+                  }}
+                >
+                  {/* Suggestions header */}
+                  <div
+                    style={{
+                      padding: '10px 16px 7px',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      color: '#9CA3AF',
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.07em',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                    }}
+                  >
+                    <Sparkles size={11} color="#C084FC" />
+                    Products matching &ldquo;{searchQuery}&rdquo;
+                  </div>
+
+                  {/* Individual suggestion rows */}
+                  {suggestions.map((prod, i) => {
+                    const imgUrl =
+                      prod.images?.find((img) => img.isPrimary)?.imageUrl ||
+                      prod.images?.[0]?.imageUrl ||
+                      prod.image ||
+                      '/images/storefront/prod-gold-rope.jpg';
+                    const price = prod.salePrice ?? prod.price ?? 0;
+                    const originalPrice = prod.price ?? null;
+                    const hasDiscount = originalPrice && Number(prod.salePrice) < Number(originalPrice);
+
+                    return (
+                      <button
+                        key={prod.id || i}
+                        type="button"
+                        onClick={() => handleSuggestionClick(prod)}
+                        style={{
+                          width: '100%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '14px',
+                          padding: '11px 16px',
+                          backgroundColor: 'transparent',
+                          border: 'none',
+                          borderTop: i === 0 ? '1px solid #F3F4F6' : '1px solid #FAF5FF',
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                          transition: 'background-color 0.12s ease',
+                        }}
+                        onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#FAF5FF')}
+                        onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={prod.name}
+                          style={{
+                            width: '44px',
+                            height: '44px',
+                            borderRadius: '10px',
+                            objectFit: 'cover',
+                            flexShrink: 0,
+                            border: '1px solid #EDE9FE',
+                            backgroundColor: '#FAF5FF',
+                          }}
+                        />
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontSize: '13.5px',
+                              fontWeight: 700,
+                              color: '#1E1B4B',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {prod.name}
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: '#9CA3AF', marginTop: '2px' }}>
+                            {prod.subcategory?.category?.name || prod.category || 'Product'}
+                          </div>
+                        </div>
+                        <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                          <div style={{ fontSize: '14px', fontWeight: 800, color: '#7E22CE' }}>
+                            ₹{Number(price).toLocaleString('en-IN')}
+                          </div>
+                          {hasDiscount && (
+                            <div style={{ fontSize: '11px', color: '#9CA3AF', textDecoration: 'line-through' }}>
+                              ₹{Number(originalPrice).toLocaleString('en-IN')}
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+
+                  {/* View all results footer */}
+                  <button
+                    type="button"
+                    onClick={() => handleSearchSubmit()}
+                    style={{
+                      width: '100%',
+                      padding: '12px 16px',
+                      backgroundColor: '#FAF5FF',
+                      border: 'none',
+                      borderTop: '1.5px solid #EDE9FE',
+                      cursor: 'pointer',
+                      color: '#7E22CE',
+                      fontSize: '13px',
+                      fontWeight: 700,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '7px',
+                      transition: 'background-color 0.12s ease',
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = '#EDE9FE')}
+                    onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = '#FAF5FF')}
+                  >
+                    <Search size={13} />
+                    View all results for &ldquo;{searchQuery}&rdquo; &rarr;
+                  </button>
+                </div>
+              ) : (
+                <div style={{ padding: '12px 4px', color: '#9CA3AF', fontSize: '13px' }}>
+                  No products found for{' '}
+                  <b style={{ color: '#6B7280' }}>&ldquo;{searchQuery}&rdquo;</b> — try a different keyword.
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* Slide-in Mobile Sidebar Drawer */}
       <MobileSidebarDrawer
         isOpen={isMobileDrawerOpen}
@@ -446,6 +901,9 @@ export default function MainHeader() {
       />
 
       <style jsx global>{`
+        @keyframes navbar-search-spin {
+          to { transform: rotate(360deg); }
+        }
         @media (max-width: 1150px) {
           .header-center-nav {
             display: none !important;
@@ -466,6 +924,9 @@ export default function MainHeader() {
           .header-main-container {
             padding: 10px 14px !important;
             gap: 8px !important;
+          }
+          .navbar-search-panel > div {
+            padding: 14px 14px 18px !important;
           }
         }
       `}</style>

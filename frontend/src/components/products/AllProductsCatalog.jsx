@@ -155,12 +155,16 @@ export default function AllProductsCatalog({
 
   // Smooth scroll to catalog products section
   const scrollToCatalog = useCallback(() => {
-    setTimeout(() => {
+    // Use a slightly longer delay so layout has settled (especially on fresh navigation)
+    const tryScroll = (attempt = 0) => {
       const catalogEl = document.getElementById('catalog-products-section');
       if (catalogEl) {
         catalogEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (attempt < 4) {
+        setTimeout(() => tryScroll(attempt + 1), 150);
       }
-    }, 150);
+    };
+    setTimeout(() => tryScroll(), 200);
   }, []);
 
   // Update selected category when initialCategory changes (null = clear filters)

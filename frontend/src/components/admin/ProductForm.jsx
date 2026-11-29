@@ -443,8 +443,16 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
 
         const existingColorImg = prod.images.find((img) => cId && img.colorId === cId)?.imageUrl || '';
 
+        let variantSku = prod.sku ? `${prod.sku}-${suffix}` : `VAR-${suffix}`;
+        if (
+          prod.variants.some((existing) => existing.sku === variantSku) ||
+          newVariants.some((nv) => nv.sku === variantSku)
+        ) {
+          variantSku = `${variantSku}-${count}`;
+        }
+
         newVariants.push({
-          sku: prod.sku ? `${prod.sku}-${suffix}` : `VAR-${suffix}`,
+          sku: variantSku,
           name: `${cObj?.name || ''} ${sObj?.name || ''}`.trim(),
           colorId: cId || '',
           sizeId: sId || '',
@@ -684,10 +692,16 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
           colorIds: Array.from(
             new Set([
               ...(p.matrixColors || []),
+              ...(p.variants?.map((v) => v.colorId).filter(Boolean) || []),
               ...(p.images?.map((img) => (typeof img === 'object' ? img.colorId : null)).filter(Boolean) || []),
             ])
           ),
-          sizeIds: p.matrixSizes || [],
+          sizeIds: Array.from(
+            new Set([
+              ...(p.matrixSizes || []),
+              ...(p.variants?.map((v) => v.sizeId).filter(Boolean) || []),
+            ])
+          ),
           variants: Array.isArray(p.variants) ? p.variants : [],
         };
 
@@ -808,10 +822,16 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
         colorIds: Array.from(
           new Set([
             ...(p.matrixColors || []),
+            ...(p.variants?.map((v) => v.colorId).filter(Boolean) || []),
             ...(p.images?.map((img) => (typeof img === 'object' ? img.colorId : null)).filter(Boolean) || []),
           ])
         ),
-        sizeIds: p.matrixSizes || [],
+        sizeIds: Array.from(
+          new Set([
+            ...(p.matrixSizes || []),
+            ...(p.variants?.map((v) => v.sizeId).filter(Boolean) || []),
+          ])
+        ),
         variants: Array.isArray(p.variants) ? p.variants : [],
       };
 
@@ -2990,6 +3010,10 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                                     const currentVarImg = nextV[vIdx].imageUrl;
                                     nextV[vIdx].colorId = colorId || '';
 
+                                    const cObj = colors.find((c) => c.id === colorId);
+                                    const sObj = sizes.find((s) => s.id === nextV[vIdx].sizeId);
+                                    nextV[vIdx].name = `${cObj?.name || ''} ${sObj?.name || ''}`.trim();
+
                                     let nextImages = [...prod.images];
                                     // 1. If variant has an image, auto-assign this color to that image in Images section
                                     if (currentVarImg) {
@@ -3021,7 +3045,13 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                                 value={v.sizeId}
                                 onChange={(e) => {
                                   const nextV = [...prod.variants];
-                                  nextV[vIdx].sizeId = e.target.value;
+                                  const sId = e.target.value;
+                                  nextV[vIdx].sizeId = sId;
+
+                                  const cObj = colors.find((c) => c.id === nextV[vIdx].colorId);
+                                  const sObj = sizes.find((s) => s.id === sId);
+                                  nextV[vIdx].name = `${cObj?.name || ''} ${sObj?.name || ''}`.trim();
+
                                   updateProduct(pIdx, { variants: nextV });
                                 }}
                                 style={{ ...inputStyle, padding: '6px 6px', backgroundColor: '#fff', fontSize: '11.5px' }}
