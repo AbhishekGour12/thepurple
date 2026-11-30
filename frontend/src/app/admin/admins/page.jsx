@@ -103,7 +103,7 @@ export default function AdminManagementPage() {
     ) {
       try {
         const res = await adminUserApi.resetAdminAccess(admin.id);
-        alert(res?.message || 'New temporary password sent successfully');
+        alert(res?.message || 'A new temporary password has been sent to the administrator\'s email address.');
         fetchAdmins(pagination.page);
       } catch (err) {
         alert(err.message || 'Failed to reset access');
@@ -216,11 +216,6 @@ export default function AdminManagementPage() {
               <div style={{ color: '#047857', fontSize: '13px', marginTop: '2px' }}>
                 Account created for <strong>{successInfo.admin?.email}</strong> ({successInfo.admin?.role}). A welcome email with auto-generated temporary password has been dispatched.
               </div>
-              {successInfo.debugTemporaryPassword && (
-                <div style={{ marginTop: '8px', fontSize: '12px', color: '#065F46' }}>
-                  <strong>Dev Temporary Password:</strong> <code>{successInfo.debugTemporaryPassword}</code>
-                </div>
-              )}
             </div>
           </div>
           <button

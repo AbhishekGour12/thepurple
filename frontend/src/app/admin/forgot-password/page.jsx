@@ -10,7 +10,6 @@ export default function AdminForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [debugUrl, setDebugUrl] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -23,11 +22,8 @@ export default function AdminForgotPasswordPage() {
 
     setLoading(true);
     try {
-      const res = await adminAuthApi.forgotPassword(email.trim());
+      await adminAuthApi.forgotPassword(email.trim());
       setSubmitted(true);
-      if (res?.debugResetUrl) {
-        setDebugUrl(res.debugResetUrl);
-      }
     } catch (err) {
       setErrorMessage(err.message || 'Failed to send reset link. Please try again.');
     } finally {
@@ -110,27 +106,8 @@ export default function AdminForgotPasswordPage() {
               Check Your Inbox
             </h3>
             <p style={{ fontSize: '14px', color: '#4B5563', lineHeight: 1.5 }}>
-              If an active account exists for <strong>{email}</strong>, we have dispatched a single-use password reset link.
+              If an active account exists for <strong>{email}</strong>, we have dispatched a single-use password reset link to your email address.
             </p>
-
-            {debugUrl && (
-              <div style={{
-                marginTop: '16px',
-                padding: '12px',
-                backgroundColor: '#FAF5FF',
-                border: '1px solid #E9D5FF',
-                borderRadius: '8px',
-                fontSize: '12px',
-                textAlign: 'left',
-              }}>
-                <strong style={{ color: '#7E22CE' }}>Local Dev Reset Link:</strong>
-                <div style={{ marginTop: '4px', wordBreak: 'break-all' }}>
-                  <Link href={debugUrl} style={{ color: '#6B21A8', textDecoration: 'underline' }}>
-                    {debugUrl}
-                  </Link>
-                </div>
-              </div>
-            )}
 
             <div style={{ marginTop: '24px' }}>
               <Link

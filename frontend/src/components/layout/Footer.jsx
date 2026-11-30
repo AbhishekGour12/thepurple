@@ -389,6 +389,32 @@ export default function Footer() {
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <span suppressHydrationWarning>&copy; {currentYear} ThePurple. All Rights Reserved.</span>
+            <span style={{ color: '#D1D5DB' }}>•</span>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '12.5px', color: '#6B7280' }}>
+              <span>Designed &amp; Developed by</span>
+              <a
+                href="https://leovexa.in"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  color: '#6D28D9',
+                  fontWeight: 700,
+                  textDecoration: 'none',
+                  transition: 'color 0.2s ease, text-decoration 0.2s ease',
+                  letterSpacing: '0.01em',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.color = '#4C1D95';
+                  e.currentTarget.style.textDecoration = 'underline';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.color = '#6D28D9';
+                  e.currentTarget.style.textDecoration = 'none';
+                }}
+              >
+                LeoVexa Technologies
+              </a>
+            </div>
           </div>
 
           {/* Payment Method Badges */}

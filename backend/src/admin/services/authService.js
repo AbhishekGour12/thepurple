@@ -141,9 +141,7 @@ export const authService = {
     });
 
     return {
-      message: 'If an active account exists with that email, a password reset link has been sent.',
-      // In dev environment when testing locally, provide token for testing ease
-      ...(env.isDevelopment ? { debugToken: resetToken, debugResetUrl: resetUrl } : {}),
+      message: 'If an active account exists with that email, a password reset link has been sent to the registered email address.',
     };
   },
 

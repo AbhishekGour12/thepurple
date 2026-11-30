@@ -184,8 +184,6 @@ export const adminUserService = {
         mustChangePassword: admin.mustChangePassword,
         createdAt: admin.createdAt,
       },
-      // In dev mode, provide temporary password for test verification
-      ...(env.isDevelopment ? { debugTemporaryPassword: temporaryPassword } : {}),
     };
   },
 
@@ -312,8 +310,7 @@ export const adminUserService = {
     });
 
     return {
-      message: 'Access has been reset. A new temporary password was sent to the administrator.',
-      ...(env.isDevelopment ? { debugTemporaryPassword: temporaryPassword } : {}),
+      message: 'Access has been reset. A new temporary password was sent to the administrator\'s email address.',
     };
   },
 
