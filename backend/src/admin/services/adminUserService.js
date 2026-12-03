@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { Op } from 'sequelize';
-import { Admin, AuditLog, AdminSession } from '../../models/index.js';
+import { sequelize, Admin, AuditLog, AdminSession } from '../../models/index.js';
 import { ADMIN_ROLES } from '../../models/Admin.js';
 import AppError from '../../utils/customError.js';
 import mailService from '../../services/mailService.js';
@@ -144,34 +144,52 @@ export const adminUserService = {
     const salt = await bcrypt.genSalt(12);
     const passwordHash = await bcrypt.hash(temporaryPassword, salt);
 
-    const admin = await Admin.create({
-      name: name.trim(),
-      email: normalizedEmail,
-      passwordHash,
-      role: targetRole,
-      isActive: true,
-      isEmailVerified: true,
-      mustChangePassword: true,
-    });
+    const admin = await sequelize.transaction(async (t) => {
+      const createdAdmin = await Admin.create(
+        {
+          name: name.trim(),
+          email: normalizedEmail,
+          passwordHash,
+          role: targetRole,
+          isActive: true,
+          isEmailVerified: true,
+          mustChangePassword: true,
+        },
+        { transaction: t }
+      );
 
-    // Send welcome email with temporary password
-    const loginUrl = `${env.FRONTEND_URL}/admin/login`;
-    await mailService.sendWelcomeAdminEmail({
-      toEmail: admin.email,
-      adminName: admin.name,
-      role: admin.role,
-      temporaryPassword,
-      loginUrl,
-    });
+      // Send welcome email with temporary password
+      const loginUrl = `${env.FRONTEND_URL}/admin/login`;
+      const mailResult = await mailService.sendWelcomeAdminEmail({
+        toEmail: createdAdmin.email,
+        adminName: createdAdmin.name,
+        role: createdAdmin.role,
+        temporaryPassword,
+        loginUrl,
+      });
 
-    // Record audit log
-    await AuditLog.create({
-      adminId: creatorAdminId,
-      action: 'ADMIN_USER_CREATED',
-      entity: 'Admin',
-      entityId: admin.id,
-      metadata: { createdEmail: admin.email, createdRole: admin.role },
-      ipAddress: ipAddress || null,
+      if (!mailResult?.sent) {
+        throw new AppError(
+          `Failed to send welcome email: ${mailResult?.error || 'Email service unavailable'}`,
+          502,
+          'EMAIL_DELIVERY_FAILED'
+        );
+      }
+
+      // Record audit log
+      await AuditLog.create(
+        {
+          adminId: creatorAdminId,
+          action: 'ADMIN_USER_CREATED',
+          entity: 'Admin',
+          entityId: createdAdmin.id,
+          metadata: { createdEmail: createdAdmin.email, createdRole: createdAdmin.role },
+          ipAddress: ipAddress || null,
+        },
+        { transaction: t }
+      );
+
+      return createdAdmin;
     });
 
     return {
@@ -280,33 +298,49 @@ export const adminUserService = {
     const salt = await bcrypt.genSalt(12);
     const passwordHash = await bcrypt.hash(temporaryPassword, salt);
 
-    await admin.update({
-      passwordHash,
-      mustChangePassword: true,
-    });
+    await sequelize.transaction(async (t) => {
+      await admin.update(
+        {
+          passwordHash,
+          mustChangePassword: true,
+        },
+        { transaction: t }
+      );
 
-    // Revoke all active sessions
-    await AdminSession.update(
-      { revokedAt: new Date() },
-      { where: { adminId: admin.id, revokedAt: null } }
-    );
+      // Revoke all active sessions
+      await AdminSession.update(
+        { revokedAt: new Date() },
+        { where: { adminId: admin.id, revokedAt: null }, transaction: t }
+      );
 
-    // Send email
-    const loginUrl = `${env.FRONTEND_URL}/admin/login`;
-    await mailService.sendWelcomeAdminEmail({
-      toEmail: admin.email,
-      adminName: admin.name,
-      role: admin.role,
-      temporaryPassword,
-      loginUrl,
-    });
+      // Send email
+      const loginUrl = `${env.FRONTEND_URL}/admin/login`;
+      const mailResult = await mailService.sendWelcomeAdminEmail({
+        toEmail: admin.email,
+        adminName: admin.name,
+        role: admin.role,
+        temporaryPassword,
+        loginUrl,
+      });
 
-    await AuditLog.create({
-      adminId: updaterAdminId,
-      action: 'ADMIN_ACCESS_RESET',
-      entity: 'Admin',
-      entityId: admin.id,
-      ipAddress: ipAddress || null,
+      if (!mailResult?.sent) {
+        throw new AppError(
+          `Failed to send temporary password email: ${mailResult?.error || 'Email service unavailable'}`,
+          502,
+          'EMAIL_DELIVERY_FAILED'
+        );
+      }
+
+      await AuditLog.create(
+        {
+          adminId: updaterAdminId,
+          action: 'ADMIN_ACCESS_RESET',
+          entity: 'Admin',
+          entityId: admin.id,
+          ipAddress: ipAddress || null,
+        },
+        { transaction: t }
+      );
     });
 
     return {

@@ -20,7 +20,7 @@ function getSmtpTransporter() {
         pass: env.SMTP_PASSWORD.trim(),
       },
     });
-    logger.info(`[MailService] Configured ZeptoMail SMTP with host: ${env.SMTP_HOST}:${env.SMTP_PORT}`);
+    logger.info(`[MailService] Configured SMTP with host: ${env.SMTP_HOST}:${env.SMTP_PORT}`);
   }
   return smtpTransporter;
 }
@@ -80,53 +80,74 @@ async function sendViaZeptoMailApi({ to, toName, subject, html, text, fromAddres
       return { success: true, data };
     }
 
+    const detailMsg =
+      data?.error?.details?.[0]?.message ||
+      data?.error?.message ||
+      data?.message ||
+      JSON.stringify(data.error || data);
+
     logger.warn(
-      `[ZeptoMail REST API returned ${res.status}] ${data.message || JSON.stringify(data.error || data)}. Falling back to SMTP...`
+      `[ZeptoMail REST API returned ${res.status}] ${detailMsg}. Falling back to SMTP...`
     );
-    return { success: false, status: res.status, data };
+    return {
+      success: false,
+      status: res.status,
+      error: `ZeptoMail REST (${res.status}): ${detailMsg}`,
+      data,
+    };
   } catch (err) {
     logger.warn(`[ZeptoMail REST API Exception] ${err.message}. Falling back to SMTP...`);
-    return { success: false, error: err.message };
+    return { success: false, error: `ZeptoMail REST: ${err.message}` };
   }
 }
 
 /**
- * Unified sendMail dispatcher with automatic REST API -> SMTP fallback
+ * Unified sendMail dispatcher supporting SMTP (Primary) and ZeptoMail REST API
  */
 export async function sendMail({ to, toName, subject, html, text, fromAddress, fromName }) {
-  // 1. Try ZeptoMail REST API (cpaas.zoho.in)
-  if (env.ZEPTOMAIL_API_KEY) {
+  const failureReasons = [];
+
+  // 1. Try ZeptoMail REST API only when explicitly selected and API key is configured
+  if (env.EMAIL_PROVIDER === 'zeptomail' && env.ZEPTOMAIL_API_KEY) {
     const apiResult = await sendViaZeptoMailApi({ to, toName, subject, html, text, fromAddress, fromName });
     if (apiResult.success) {
       return { sent: true, provider: 'zeptomail_rest', data: apiResult.data };
     }
+    if (apiResult.error || apiResult.message) {
+      failureReasons.push(apiResult.error || apiResult.message);
+    }
   }
 
-  // 2. Try ZeptoMail SMTP fallback
+  // 2. Send via configured SMTP (Gmail / ZeptoMail / custom SMTP)
   const transporter = getSmtpTransporter();
   if (transporter) {
     try {
-      let smtpSender = fromAddress || env.ZEPTOMAIL_FROM_ADDRESS || 'noreply@nowthepurple.com';
-      if (smtpSender.includes('@thepurple.online')) {
-        smtpSender = smtpSender.replace('@thepurple.online', '@nowthepurple.com');
-      }
+      const displayName = fromName || env.ZEPTOMAIL_FROM_NAME || 'ThePurple';
+      const defaultSender = env.SMTP_USER || env.ZEPTOMAIL_FROM_ADDRESS || 'thepurple.website.online@gmail.com';
+      const formattedFrom =
+        !fromAddress && env.SMTP_FROM
+          ? env.SMTP_FROM
+          : `"${displayName}" <${fromAddress || defaultSender}>`;
+
       const info = await transporter.sendMail({
-        from: `"${fromName || 'ThePurple'}" <${smtpSender}>`,
+        from: formattedFrom,
         to: toName ? `"${toName}" <${to}>` : to,
         subject,
         html,
         text,
       });
-      logger.info(`[ZeptoMail SMTP] Email sent to ${to} (MessageId: ${info.messageId})`);
-      return { sent: true, provider: 'zeptomail_smtp', info };
+      logger.info(`[SMTP] Email sent to ${to} (MessageId: ${info.messageId})`);
+      return { sent: true, provider: 'smtp', info };
     } catch (smtpErr) {
-      logger.error(`[ZeptoMail SMTP Error] Failed to send email to ${to}: ${smtpErr.message}`);
+      logger.error(`[SMTP Error] Failed to send email to ${to}: ${smtpErr.message}`);
+      failureReasons.push(`SMTP: ${smtpErr.message}`);
     }
   }
 
   // 3. Fallback log for development/test
-  logger.info(`[MAIL LOG ONLY] To: ${to} | Subject: "${subject}"`);
-  return { sent: false, provider: 'mock' };
+  const combinedError = failureReasons.join(' | ') || 'No email transport configured';
+  logger.error(`[MAIL DELIVERY FAILED] To: ${to} | Subject: "${subject}" | Reason: ${combinedError}`);
+  return { sent: false, provider: 'mock', error: combinedError };
 }
 
 export const mailService = {

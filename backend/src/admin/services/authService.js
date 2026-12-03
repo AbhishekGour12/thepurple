@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { Op } from 'sequelize';
-import { Admin, AdminSession, AdminPasswordReset, AuditLog } from '../../models/index.js';
+import { sequelize, Admin, AdminSession, AdminPasswordReset, AuditLog } from '../../models/index.js';
 import { getRolePermissions } from '../permissions/permissions.js';
 import env from '../../config/env.js';
 import AppError from '../../utils/customError.js';
@@ -113,31 +113,48 @@ export const authService = {
     const tokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour expiration
 
-    // Store in admin_password_resets
-    await AdminPasswordReset.create({
-      adminId: admin.id,
-      tokenHash,
-      expiresAt,
-    });
+    await sequelize.transaction(async (t) => {
+      // Store in admin_password_resets
+      await AdminPasswordReset.create(
+        {
+          adminId: admin.id,
+          tokenHash,
+          expiresAt,
+        },
+        { transaction: t }
+      );
 
-    // Construct reset URL
-    const resetUrl = `${env.FRONTEND_URL}/admin/reset-password?token=${resetToken}`;
+      // Construct reset URL
+      const resetUrl = `${env.FRONTEND_URL}/admin/reset-password?token=${resetToken}`;
 
-    // Send email
-    await mailService.sendPasswordResetEmail({
-      toEmail: admin.email,
-      resetUrl,
-      adminName: admin.name,
-    });
+      // Send email
+      const mailResult = await mailService.sendPasswordResetEmail({
+        toEmail: admin.email,
+        resetUrl,
+        adminName: admin.name,
+      });
 
-    // Record audit log
-    await AuditLog.create({
-      adminId: admin.id,
-      action: 'PASSWORD_RESET_REQUESTED',
-      entity: 'Admin',
-      entityId: admin.id,
-      metadata: { email: admin.email },
-      ipAddress: ipAddress || null,
+      if (!mailResult?.sent) {
+        logger.error(`[AuthService] Password reset email failed for ${admin.email}: ${mailResult?.error || 'Unknown error'}`);
+        throw new AppError(
+          'Unable to send password reset email right now. Email service is unavailable or out of credits.',
+          502,
+          'EMAIL_DELIVERY_FAILED'
+        );
+      }
+
+      // Record audit log
+      await AuditLog.create(
+        {
+          adminId: admin.id,
+          action: 'PASSWORD_RESET_REQUESTED',
+          entity: 'Admin',
+          entityId: admin.id,
+          metadata: { email: admin.email },
+          ipAddress: ipAddress || null,
+        },
+        { transaction: t }
+      );
     });
 
     return {

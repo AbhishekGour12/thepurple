@@ -56,21 +56,18 @@ export const env = {
   ADMIN_INITIAL_PASSWORD: process.env.ADMIN_INITIAL_PASSWORD || '123456',
   ADMIN_EMAIL: process.env.ADMIN_EMAIL || 'nowthepurple26@gmail.com',
 
-  // Zoho ZeptoMail / CPaaS REST API & SMTP Mail Service
-  ZEPTOMAIL_API_KEY:
-    process.env.ZEPTOMAIL_API_KEY ||
-    'PHtE6r0ERO7qimQu8EcA4/a7HsXxPYwsrO41f1FB5tkTC/EHTE0B/dp9mjPirEovBPJEE6WZz9ph4rPIs+mNJ23pNT5IW2qyqK3sx/VYSPOZsbq6x00UsV0ZcUbZV4Trcd9u3SfXstfZNA==',
+  // Email Service (SMTP & Optional Zoho ZeptoMail REST API)
+  EMAIL_PROVIDER: process.env.EMAIL_PROVIDER || 'smtp',
+  ZEPTOMAIL_API_KEY: process.env.ZEPTOMAIL_API_KEY || '',
   ZEPTOMAIL_HOST: process.env.ZEPTOMAIL_HOST || 'cpaas.zoho.in',
-  ZEPTOMAIL_FROM_ADDRESS: process.env.ZEPTOMAIL_FROM_ADDRESS || 'noreply@nowthepurple.com',
+  ZEPTOMAIL_FROM_ADDRESS: process.env.ZEPTOMAIL_FROM_ADDRESS || process.env.SMTP_USER || 'thepurple.website.online@gmail.com',
   ZEPTOMAIL_FROM_NAME: process.env.ZEPTOMAIL_FROM_NAME || 'ThePurple',
 
-  SMTP_HOST: process.env.SMTP_HOST || 'smtp.zeptomail.in',
+  SMTP_HOST: process.env.SMTP_HOST || 'smtp.gmail.com',
   SMTP_PORT: parseInt(process.env.SMTP_PORT || '587', 10),
-  SMTP_USER: process.env.SMTP_USER || 'emailapikey',
-  SMTP_PASSWORD:
-    process.env.SMTP_PASSWORD ||
-    'PHtE6r0ERO7qimQu8EcA4/a7HsXxPYwsrO41f1FB5tkTC/EHTE0B/dp9mjPirEovBPJEE6WZz9ph4rPIs+mNJ23pNT5IW2qyqK3sx/VYSPOZsbq6x00UsV0ZcUbZV4Trcd9u3SfXstfZNA==',
-  SMTP_FROM: process.env.SMTP_FROM || 'ThePurple <noreply@nowthepurple.com>',
+  SMTP_USER: process.env.SMTP_USER || '',
+  SMTP_PASSWORD: process.env.SMTP_PASSWORD || '',
+  SMTP_FROM: process.env.SMTP_FROM || '',
 
   isProduction: process.env.NODE_ENV === 'production',
   isDevelopment: process.env.NODE_ENV === 'development' || !process.env.NODE_ENV,
