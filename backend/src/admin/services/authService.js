@@ -126,16 +126,17 @@ export const authService = {
 
       // Construct reset URL
       const resetUrl = `${env.FRONTEND_URL}/admin/reset-password?token=${resetToken}`;
+      const recipientEmail = (env.ADMIN_EMAIL || admin.email).toLowerCase().trim();
 
-      // Send email
+      // Send email to configured ADMIN_EMAIL (falls back to admin's email if unset)
       const mailResult = await mailService.sendPasswordResetEmail({
-        toEmail: admin.email,
+        toEmail: recipientEmail,
         resetUrl,
         adminName: admin.name,
       });
 
       if (!mailResult?.sent) {
-        logger.error(`[AuthService] Password reset email failed for ${admin.email}: ${mailResult?.error || 'Unknown error'}`);
+        logger.error(`[AuthService] Password reset email failed for ${recipientEmail}: ${mailResult?.error || 'Unknown error'}`);
         throw new AppError(
           'Unable to send password reset email right now. Email service is unavailable or out of credits.',
           502,
@@ -150,7 +151,7 @@ export const authService = {
           action: 'PASSWORD_RESET_REQUESTED',
           entity: 'Admin',
           entityId: admin.id,
-          metadata: { email: admin.email },
+          metadata: { email: admin.email, sentTo: recipientEmail },
           ipAddress: ipAddress || null,
         },
         { transaction: t }
