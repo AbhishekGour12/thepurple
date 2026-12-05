@@ -48,6 +48,7 @@ export default function AdminOrdersPage() {
 
   const [syncingOrderId, setSyncingOrderId] = useState(null);
   const [batchSyncing, setBatchSyncing] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [trackingModalOrder, setTrackingModalOrder] = useState(null);
   const [trackingData, setTrackingData] = useState(null);
   const [trackingLoading, setTrackingLoading] = useState(false);
@@ -327,41 +328,53 @@ export default function AdminOrdersPage() {
 
           <button
             type="button"
-            onClick={() => {
-              if (!orders || orders.length === 0) {
-                alert('No orders available to export for the current filter.');
-                return;
+            disabled={exporting}
+            onClick={async () => {
+              setExporting(true);
+              try {
+                const query = {};
+                if (activeTab === 'REFUND_REQUESTED') {
+                  query.refundStatus = 'REQUESTED';
+                } else if (activeTab !== 'ALL') {
+                  query.status = activeTab;
+                }
+                if (search.trim()) {
+                  query.search = search.trim();
+                }
+
+                const res = await orderApi.adminExportOrders(query);
+                const allOrders = res?.orders || [];
+                if (allOrders.length === 0) {
+                  alert('No orders available to export for the current filter.');
+                  return;
+                }
+
+                exportToCSV(allOrders, `ThePurple-Orders-${activeTab}`, {
+                  orderNumber: 'Order Number',
+                  customerName: 'Customer Name',
+                  customerMobile: 'Mobile',
+                  customerEmail: 'Email',
+                  status: 'Order Status',
+                  totalAmount: 'Total Amount (INR)',
+                  subtotalAmount: 'Subtotal (INR)',
+                  discountAmount: 'Discount (INR)',
+                  paymentMethod: 'Payment Method',
+                  paymentStatus: 'Payment Status',
+                  gatewayPaymentId: 'Gateway Payment ID',
+                  city: 'City',
+                  state: 'State',
+                  pincode: 'Pincode',
+                  awbCode: 'Shiprocket AWB',
+                  courierName: 'Courier',
+                  itemCount: 'Items Count',
+                  createdAt: 'Order Date',
+                });
+              } catch (err) {
+                console.error('Failed to export orders:', err);
+                alert(err?.message || 'Could not export orders. Please try again.');
+              } finally {
+                setExporting(false);
               }
-              const exportRows = orders.map((o) => ({
-                orderNumber: o.orderNumber,
-                customerName: o.customerName,
-                customerMobile: o.customerMobile,
-                customerEmail: o.customerEmail || 'N/A',
-                status: o.status,
-                totalAmount: parseFloat(o.totalAmount || 0),
-                paymentMethod: o.paymentMethod,
-                paymentStatus: o.paymentStatus,
-                city: o.city,
-                state: o.state,
-                pincode: o.pincode,
-                awbCode: o.awbCode || 'N/A',
-                createdAt: o.createdAt,
-              }));
-              exportToCSV(exportRows, `ThePurple-Orders-${activeTab}`, {
-                orderNumber: 'Order Number',
-                customerName: 'Customer Name',
-                customerMobile: 'Mobile',
-                customerEmail: 'Email',
-                status: 'Order Status',
-                totalAmount: 'Total Amount (INR)',
-                paymentMethod: 'Payment Method',
-                paymentStatus: 'Payment Status',
-                city: 'City',
-                state: 'State',
-                pincode: 'Pincode',
-                awbCode: 'Shiprocket AWB',
-                createdAt: 'Order Date',
-              });
             }}
             style={{
               display: 'inline-flex',
@@ -374,12 +387,13 @@ export default function AdminOrdersPage() {
               border: 'none',
               fontSize: '13px',
               fontWeight: 800,
-              cursor: 'pointer',
+              cursor: exporting ? 'wait' : 'pointer',
+              opacity: exporting ? 0.75 : 1,
               boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)',
             }}
           >
             <Download size={14} />
-            <span>Export to Excel</span>
+            <span>{exporting ? 'Exporting...' : 'Export to Excel'}</span>
           </button>
         </div>
       </div>

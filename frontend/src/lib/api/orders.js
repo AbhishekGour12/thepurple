@@ -330,6 +330,23 @@ export const orderApi = {
   },
 
   /**
+   * Admin: Export All Matching Orders (across all pages)
+   */
+  async adminExportOrders(queryParams = {}) {
+    const cleanParams = Object.fromEntries(
+      Object.entries(queryParams).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    );
+    const params = new URLSearchParams(cleanParams);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await fetch(`${API_BASE_URL}/admin/orders/export${qs}`, {
+      headers: getAdminAuthHeaders(),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.message || 'Failed to export orders');
+    return json.data;
+  },
+
+  /**
    * Admin: Get Order Statistics
    */
   async adminGetStats() {

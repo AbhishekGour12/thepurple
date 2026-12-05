@@ -137,6 +137,7 @@ function ProductListPageContent() {
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [isDeletingAll, setIsDeletingAll] = useState(false);
   const [isExecutingDelete, setIsExecutingDelete] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState(null);
   const [deleteConfirm, setDeleteConfirm] = useState({
     isOpen: false,
@@ -587,39 +588,39 @@ function ProductListPageContent() {
 
           <button
             type="button"
-            onClick={() => {
-              if (!products || products.length === 0) {
-                alert('No products available to export.');
-                return;
+            disabled={exporting}
+            onClick={async () => {
+              setExporting(true);
+              try {
+                const res = await adminProductApi.exportProducts(filters);
+                const allProducts = res?.products || [];
+                if (allProducts.length === 0) {
+                  alert('No products available to export.');
+                  return;
+                }
+                exportToCSV(allProducts, 'ThePurple-Products-Catalog', {
+                  sku: 'SKU Code',
+                  name: 'Product Name',
+                  slug: 'Slug',
+                  category: 'Category',
+                  subcategory: 'Subcategory',
+                  price: 'Price (INR)',
+                  salePrice: 'Sale Price (INR)',
+                  discountPercent: 'Discount %',
+                  stock: 'Stock Quantity',
+                  status: 'Publish Status',
+                  rating: 'Average Rating',
+                  reviewCount: 'Review Count',
+                  isFeatured: 'Featured',
+                  isBestSeller: 'Best Seller',
+                  createdAt: 'Date Created',
+                });
+              } catch (err) {
+                console.error('Failed to export products:', err);
+                showToast(err?.message || 'Could not export products. Please try again.', 'error');
+              } finally {
+                setExporting(false);
               }
-              const exportRows = products.map((p) => ({
-                sku: p.sku || 'N/A',
-                name: p.name,
-                category: p.subcategory?.category?.name || 'Jewellery',
-                subcategory: p.subcategory?.name || 'N/A',
-                price: parseFloat(p.price || 0),
-                salePrice: parseFloat(p.salePrice || p.price || 0),
-                discountPercent: p.discountPercent || 0,
-                stock: p.stock || 0,
-                status: p.status,
-                rating: parseFloat(p.rating || 0),
-                reviewCount: p.reviewCount || 0,
-                createdAt: p.createdAt,
-              }));
-              exportToCSV(exportRows, 'ThePurple-Products-Catalog', {
-                sku: 'SKU Code',
-                name: 'Product Name',
-                category: 'Category',
-                subcategory: 'Subcategory',
-                price: 'Price (INR)',
-                salePrice: 'Sale Price (INR)',
-                discountPercent: 'Discount %',
-                stock: 'Stock Quantity',
-                status: 'Publish Status',
-                rating: 'Average Rating',
-                reviewCount: 'Review Count',
-                createdAt: 'Date Created',
-              });
             }}
             style={{
               ...topToolBtnStyle,
@@ -627,10 +628,12 @@ function ProductListPageContent() {
               color: '#047857',
               backgroundColor: '#ECFDF5',
               fontWeight: 700,
+              cursor: exporting ? 'wait' : 'pointer',
+              opacity: exporting ? 0.75 : 1,
             }}
           >
             <Download size={14} color="#059669" />
-            <span>Export to Excel</span>
+            <span>{exporting ? 'Exporting...' : 'Export to Excel'}</span>
           </button>
 
           {canAdd && (

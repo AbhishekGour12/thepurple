@@ -148,6 +148,16 @@ export const exportProducts = asyncHandler(async (req, res) => {
     maxPrice,
     minStock,
     maxStock,
+    minDiscount,
+    maxDiscount,
+    brand,
+    isFeatured,
+    isBestSeller,
+    isBulk,
+    tags,
+    startDate,
+    endDate,
+    sort,
     format = 'json',
   } = req.query;
 
@@ -161,6 +171,16 @@ export const exportProducts = asyncHandler(async (req, res) => {
     maxPrice,
     minStock,
     maxStock,
+    minDiscount,
+    maxDiscount,
+    brand,
+    isFeatured,
+    isBestSeller,
+    isBulk,
+    tags,
+    startDate,
+    endDate,
+    sort,
   });
 
   if (format === 'csv') {

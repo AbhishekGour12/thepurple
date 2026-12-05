@@ -10,6 +10,17 @@ export const adminOrdersApi = {
   },
 
   /**
+   * Export all matching orders (across all pages).
+   */
+  exportOrders: async (params = {}) => {
+    const cleanParams = Object.fromEntries(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+    );
+    const query = new URLSearchParams(cleanParams).toString();
+    return request(`/admin/orders/export${query ? `?${query}` : ''}`, { silent: true });
+  },
+
+  /**
    * Fetch a single order by ID (admin view).
    */
   getById: async (orderId) => {
