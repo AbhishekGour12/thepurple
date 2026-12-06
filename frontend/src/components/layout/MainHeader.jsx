@@ -184,7 +184,7 @@ export default function MainHeader() {
         style={{
           maxWidth: '1420px',
           margin: '0 auto',
-          padding: '12px 24px',
+          padding: '8px 24px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -192,7 +192,7 @@ export default function MainHeader() {
         }}
       >
         {/* Left Side: Mobile Menu Toggle & Brand Logo */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flexShrink: 0 }}>
           {/* Hamburger Menu Button (Visible on screens <= 1100px) */}
           <button
             type="button"
@@ -217,39 +217,52 @@ export default function MainHeader() {
             <Menu size={20} strokeWidth={2.2} />
           </button>
 
-          {/* 1. Brand Logo */}
+          {/* 1. Brand Logo (SVG Icon + Name Underneath) */}
           <Link
             href="/"
             className="header-brand-logo"
+            aria-label="ThePurple Home"
             style={{
               textDecoration: 'none',
               display: 'inline-flex',
+              flexDirection: 'column',
               alignItems: 'center',
+              justifyContent: 'center',
               gap: '2px',
               flexShrink: 0,
+              lineHeight: 1,
+              padding: '2px 4px',
             }}
           >
+            <img
+              src="/images/thepurple-logo.svg"
+              alt="ThePurple Logo"
+              className="header-brand-logo-img"
+              width={44}
+              height={42}
+              style={{
+                height: '42px',
+                width: 'auto',
+                objectFit: 'contain',
+                display: 'block',
+                filter: 'drop-shadow(0 2px 6px rgba(109, 40, 217, 0.14))',
+              }}
+            />
             <span
+              className="header-brand-name"
               style={{
                 fontFamily: "var(--font-serif, 'Playfair Display', Georgia, serif)",
-                fontSize: 'clamp(1.4rem, 4.2vw, 1.95rem)',
+                fontSize: '0.88rem',
                 fontWeight: 800,
-                letterSpacing: '-0.03em',
-                color: '#18181B',
+                letterSpacing: '-0.02em',
+                lineHeight: 1,
+                whiteSpace: 'nowrap',
+                display: 'inline-flex',
+                alignItems: 'center',
               }}
             >
-              the
-            </span>
-            <span
-              style={{
-                fontFamily: "var(--font-serif, 'Playfair Display', Georgia, serif)",
-                fontSize: 'clamp(1.4rem, 4.2vw, 1.95rem)',
-                fontWeight: 800,
-                letterSpacing: '-0.03em',
-                color: '#6D28D9',
-              }}
-            >
-              purple
+              <span style={{ color: '#18181B' }}>the</span>
+              <span style={{ color: '#6D28D9' }}>purple</span>
             </span>
           </Link>
         </div>
@@ -919,14 +932,38 @@ export default function MainHeader() {
           .header-action-text {
             display: none !important;
           }
+          .header-brand-logo-img {
+            height: 36px !important;
+          }
+          .header-brand-name {
+            font-size: 0.82rem !important;
+          }
         }
         @media (max-width: 640px) {
           .header-main-container {
-            padding: 10px 14px !important;
+            padding: 8px 14px !important;
             gap: 8px !important;
+          }
+          .header-brand-logo-img {
+            height: 33px !important;
+          }
+          .header-brand-name {
+            font-size: 0.76rem !important;
           }
           .navbar-search-panel > div {
             padding: 14px 14px 18px !important;
+          }
+        }
+        @media (max-width: 380px) {
+          .header-main-container {
+            padding: 7px 10px !important;
+            gap: 6px !important;
+          }
+          .header-brand-logo-img {
+            height: 29px !important;
+          }
+          .header-brand-name {
+            font-size: 0.7rem !important;
           }
         }
       `}</style>
