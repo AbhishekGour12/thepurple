@@ -93,8 +93,8 @@ const createInitialProduct = (template = null, isEditData = null) => {
           name: v.name || '',
           colorId: v.colorId || '',
           sizeId: v.sizeId || '',
-          mrp: v.mrp || '',
-          salePrice: v.salePrice || '',
+          mrp: v.mrp !== undefined && v.mrp !== null ? v.mrp : '',
+          salePrice: v.salePrice !== undefined && v.salePrice !== null ? v.salePrice : '',
           stock: v.stock !== undefined ? v.stock : '0',
           imageUrl: v.imageUrl || '',
         })) || [],
@@ -646,7 +646,9 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
         });
 
         const numMrp = parseFloat(p.price) || 0;
-        const numSale = parseFloat(p.salePrice) || numMrp;
+        const hasSalePrice =
+          p.salePrice !== '' && p.salePrice !== undefined && p.salePrice !== null && !isNaN(parseFloat(p.salePrice));
+        const numSale = hasSalePrice ? parseFloat(p.salePrice) : numMrp;
         const discountPercent = numMrp > 0 ? Math.max(0, Math.round(((numMrp - numSale) / numMrp) * 100)) : 0;
 
         const payload = {
@@ -655,7 +657,7 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
           brand: p.brand.trim(),
           subcategoryId: p.selectedSubcategory,
           price: parseFloat(p.price),
-          salePrice: parseFloat(p.salePrice) || parseFloat(p.price),
+          salePrice: numSale,
           discountPercent,
           taxRate: parseFloat(p.taxRate) || 0,
           hsnCode: p.hsnCode.trim() || undefined,
@@ -776,7 +778,9 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
 
     try {
       const numMrp = parseFloat(p.price) || 0;
-      const numSale = parseFloat(p.salePrice) || numMrp;
+      const hasSalePrice =
+        p.salePrice !== '' && p.salePrice !== undefined && p.salePrice !== null && !isNaN(parseFloat(p.salePrice));
+      const numSale = hasSalePrice ? parseFloat(p.salePrice) : numMrp;
       const discountPercent = numMrp > 0 ? Math.max(0, Math.round(((numMrp - numSale) / numMrp) * 100)) : 0;
 
       const payload = {
@@ -785,7 +789,7 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
         brand: p.brand.trim(),
         subcategoryId: p.selectedSubcategory,
         price: parseFloat(p.price),
-        salePrice: parseFloat(p.salePrice) || parseFloat(p.price),
+        salePrice: numSale,
         discountPercent,
         taxRate: parseFloat(p.taxRate) || 0,
         hsnCode: p.hsnCode.trim() || undefined,
@@ -1770,6 +1774,7 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                           min={0}
                           step="0.01"
                           value={prod.price}
+                          onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => updateProduct(pIdx, { price: e.target.value })}
                           placeholder="2499"
                           style={inputStyle}
@@ -1794,6 +1799,7 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                           min={0}
                           step="0.01"
                           value={prod.salePrice}
+                          onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => updateProduct(pIdx, { salePrice: e.target.value })}
                           placeholder="1799"
                           style={inputStyle}
@@ -3067,7 +3073,9 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                               <input
                                 type="number"
                                 min="0"
+                                step="0.01"
                                 value={v.mrp}
+                                onWheel={(e) => e.currentTarget.blur()}
                                 onChange={(e) => {
                                   const nextV = [...prod.variants];
                                   nextV[vIdx].mrp = e.target.value;
@@ -3080,7 +3088,9 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                               <input
                                 type="number"
                                 min="0"
+                                step="0.01"
                                 value={v.salePrice}
+                                onWheel={(e) => e.currentTarget.blur()}
                                 onChange={(e) => {
                                   const nextV = [...prod.variants];
                                   nextV[vIdx].salePrice = e.target.value;
@@ -3101,6 +3111,7 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                                 type="number"
                                 min="0"
                                 value={v.stock}
+                                onWheel={(e) => e.currentTarget.blur()}
                                 onChange={(e) => {
                                   const nextV = [...prod.variants];
                                   nextV[vIdx].stock = e.target.value;
