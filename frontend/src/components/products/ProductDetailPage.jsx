@@ -274,20 +274,10 @@ export default function ProductDetailPage({ slug }) {
           let initialSizeId = '';
 
           if (prod.variants && prod.variants.length > 0) {
-            // 1. Pick from the first variant
+            // 1. Pick from the first variant so color+size match a valid variant
             const firstVar = prod.variants[0];
             initialColorId = firstVar.colorId || firstVar.color?.id || '';
             initialSizeId = firstVar.sizeId || firstVar.size?.id || '';
-
-            // 2. If first variant doesn't have color or size, search other variants
-            if (!initialColorId) {
-              const withColor = prod.variants.find((v) => v.colorId || v.color?.id);
-              if (withColor) initialColorId = withColor.colorId || withColor.color?.id || '';
-            }
-            if (!initialSizeId) {
-              const withSize = prod.variants.find((v) => v.sizeId || v.size?.id);
-              if (withSize) initialSizeId = withSize.sizeId || withSize.size?.id || '';
-            }
           }
 
           // Fallback ONLY IF no variants exist or variants have no color/size defined
@@ -477,57 +467,72 @@ export default function ProductDetailPage({ slug }) {
   const activeVariant = useMemo(() => {
     if (!product?.variants || product.variants.length === 0) return null;
 
-    const variantsHaveColor = product.variants.some((v) => v.colorId || v.color?.id);
-    const variantsHaveSize = product.variants.some((v) => v.sizeId || v.size?.id);
-
     // 1. Exact match for both selected color AND selected size
     const exactMatch = product.variants.find((v) => {
-      const vColorId = v.colorId || v.color?.id || null;
-      const vSizeId = v.sizeId || v.size?.id || null;
-
-      const matchesColor = (variantsHaveColor && selectedColorId) ? vColorId === selectedColorId : true;
-      const matchesSize = (variantsHaveSize && selectedSizeId) ? vSizeId === selectedSizeId : true;
-
+      const vColorId = v.colorId || v.color?.id || '';
+      const vSizeId = v.sizeId || v.size?.id || '';
+      const matchesColor = selectedColorId ? vColorId === selectedColorId : !vColorId;
+      const matchesSize = selectedSizeId ? vSizeId === selectedSizeId : !vSizeId;
       return matchesColor && matchesSize;
     });
     if (exactMatch) return exactMatch;
 
-    // 2. If user selected a specific size, find variant matching that size
-    if (selectedSizeId) {
-      const sizeMatch = product.variants.find(
-        (v) => (v.sizeId === selectedSizeId || v.size?.id === selectedSizeId)
+    // 2. If a color is selected, keep within that color (do not jump to another color's size)
+    if (selectedColorId) {
+      const colorVariants = product.variants.filter(
+        (v) => (v.colorId || v.color?.id) === selectedColorId
       );
-      if (sizeMatch) return sizeMatch;
+      if (colorVariants.length > 0) {
+        if (selectedSizeId) {
+          const sizeMatchInColor = colorVariants.find(
+            (v) => (v.sizeId || v.size?.id) === selectedSizeId
+          );
+          if (sizeMatchInColor) return sizeMatchInColor;
+        }
+        return colorVariants[0];
+      }
     }
 
-    // 3. If user selected a specific color, find variant matching that color
-    if (selectedColorId) {
-      const colorMatch = product.variants.find(
-        (v) => (v.colorId === selectedColorId || v.color?.id === selectedColorId)
+    // 3. If user selected a specific size (and no color variants matched), find variant matching that size
+    if (selectedSizeId) {
+      const sizeMatch = product.variants.find(
+        (v) => (v.sizeId || v.size?.id) === selectedSizeId
       );
-      if (colorMatch) return colorMatch;
+      if (sizeMatch) return sizeMatch;
     }
 
     return product.variants[0];
   }, [product, selectedColorId, selectedSizeId]);
 
-  // Gallery Images Array (Preserves stable fixed order without jumping/re-arranging)
+  // Gallery Images Array (Preserves stable fixed order & maps variant images to color+size)
   const galleryImageObjects = useMemo(() => {
+    const variants = product?.variants || [];
     let list = [];
     if (product?.images && product.images.length > 0) {
-      list = [...product.images].sort((a, b) => {
-        if (a.isPrimary && !b.isPrimary) return -1;
-        if (!a.isPrimary && b.isPrimary) return 1;
-        return (a.displayOrder || 0) - (b.displayOrder || 0);
-      });
+      list = [...product.images]
+        .sort((a, b) => {
+          if (a.isPrimary && !b.isPrimary) return -1;
+          if (!a.isPrimary && b.isPrimary) return 1;
+          return (a.displayOrder || 0) - (b.displayOrder || 0);
+        })
+        .map((img) => {
+          const matchedVar = variants.find((v) => v.imageUrl && v.imageUrl === img.imageUrl);
+          return {
+            ...img,
+            colorId: img.colorId || matchedVar?.colorId || matchedVar?.color?.id || null,
+            sizeId: img.sizeId || matchedVar?.sizeId || matchedVar?.size?.id || null,
+            variantId: matchedVar?.id || null,
+          };
+        });
     }
 
     // Check if any variant has a unique imageUrl not already in list
-    if (product?.variants && product.variants.length > 0) {
-      product.variants.forEach((v) => {
+    if (variants.length > 0) {
+      variants.forEach((v) => {
         if (v.imageUrl && !list.some((img) => img.imageUrl === v.imageUrl)) {
           list.push({
             id: `variant-${v.id}`,
+            variantId: v.id,
             imageUrl: v.imageUrl,
             altText: v.name || product.name,
             colorId: v.colorId || v.color?.id || null,
@@ -539,7 +544,7 @@ export default function ProductDetailPage({ slug }) {
     }
 
     if (list.length === 0) {
-      return [{ id: 'fallback', imageUrl: '/images/storefront/cat-chains.jpg', colorId: null }];
+      return [{ id: 'fallback', imageUrl: '/images/storefront/cat-chains.jpg', colorId: null, sizeId: null }];
     }
 
     return list;
@@ -548,6 +553,25 @@ export default function ProductDetailPage({ slug }) {
   const galleryImages = useMemo(() => {
     return galleryImageObjects.map((img) => (typeof img === 'string' ? img : img.imageUrl));
   }, [galleryImageObjects]);
+
+  const findImageIndexForVariant = (variant, fallbackColorId = '') => {
+    if (variant?.imageUrl) {
+      const exactIdx = galleryImageObjects.findIndex((img) => img.imageUrl === variant.imageUrl);
+      if (exactIdx !== -1) return exactIdx;
+    }
+    if (variant?.id) {
+      const varIdx = galleryImageObjects.findIndex((img) => img.variantId === variant.id);
+      if (varIdx !== -1) return varIdx;
+    }
+    const targetColorId = fallbackColorId || variant?.colorId || variant?.color?.id;
+    if (targetColorId) {
+      const colorIdx = galleryImageObjects.findIndex(
+        (img) => img.colorId === targetColorId || img.color?.id === targetColorId
+      );
+      if (colorIdx !== -1) return colorIdx;
+    }
+    return -1;
+  };
 
   // Active Main Image (Directly driven by user thumbnail selection)
   const currentMainImage = useMemo(() => {
@@ -558,47 +582,49 @@ export default function ProductDetailPage({ slug }) {
     return galleryImages[0] || '/images/storefront/cat-chains.jpg';
   }, [galleryImages, selectedImageIdx]);
 
-  // Color Switcher Handler: switches color, syncs available sizes/price/stock & flips gallery to that color's image
+  // Color Switcher Handler: switches color, syncs available sizes/price/stock & flips gallery to exact variant image
   const handleSelectColor = (colorId) => {
     setIsHoverZooming(false);
     setSelectedColorId(colorId);
 
-    // Auto-sync size for this color if previous size doesn't exist on new color
     if (product?.variants && product.variants.length > 0) {
       const colorVariants = product.variants.filter((v) => (v.colorId === colorId || v.color?.id === colorId));
       if (colorVariants.length > 0) {
-        const stillValidSize = colorVariants.some((v) => (v.sizeId === selectedSizeId || v.size?.id === selectedSizeId));
-        if (!stillValidSize && (colorVariants[0].sizeId || colorVariants[0].size?.id)) {
-          setSelectedSizeId(colorVariants[0].sizeId || colorVariants[0].size?.id);
+        let nextSizeId = selectedSizeId;
+        const stillValidSize = selectedSizeId
+          ? colorVariants.some((v) => (v.sizeId || v.size?.id || '') === selectedSizeId)
+          : colorVariants.some((v) => !(v.sizeId || v.size?.id));
+
+        if (!stillValidSize) {
+          nextSizeId = colorVariants[0].sizeId || colorVariants[0].size?.id || '';
+          setSelectedSizeId(nextSizeId);
         }
+
+        const targetVar =
+          colorVariants.find((v) => (v.sizeId || v.size?.id || '') === (nextSizeId || '')) ||
+          colorVariants[0];
+        const imgIdx = findImageIndexForVariant(targetVar, colorId);
+        if (imgIdx !== -1) {
+          setSelectedImageIdx(imgIdx);
+        }
+        return;
       }
     }
 
-    // Find the first image in gallery assigned to this color
     const colorImgIdx = galleryImageObjects.findIndex(
       (img) => img.colorId === colorId || img.color?.id === colorId
     );
     if (colorImgIdx !== -1) {
       setSelectedImageIdx(colorImgIdx);
-    } else {
-      // If variant has a matching imageUrl in the gallery
-      const matchingVariant = product?.variants?.find((v) => (v.colorId === colorId || v.color?.id === colorId) && v.imageUrl);
-      if (matchingVariant?.imageUrl) {
-        const variantImgIdx = galleryImageObjects.findIndex((img) => img.imageUrl === matchingVariant.imageUrl);
-        if (variantImgIdx !== -1) {
-          setSelectedImageIdx(variantImgIdx);
-        }
-      }
     }
   };
 
-  // Size Switcher Handler: switches size, updates active variant (price, offer, stock), syncs color & flips image if applicable
+  // Size Switcher Handler: switches size, updates active variant (price, offer, stock), syncs color & flips gallery image
   const handleSelectSize = (sizeId) => {
     setIsHoverZooming(false);
     setSelectedSizeId(sizeId);
 
     if (product?.variants && product.variants.length > 0) {
-      // Find variant matching this size and current color
       let matchingVar = product.variants.find((v) => {
         const vSizeId = v.sizeId || v.size?.id;
         const vColorId = v.colorId || v.color?.id;
@@ -611,29 +637,43 @@ export default function ProductDetailPage({ slug }) {
       if (!matchingVar) {
         matchingVar = product.variants.find((v) => (v.sizeId === sizeId || v.size?.id === sizeId));
         if (matchingVar) {
-          const varColorId = matchingVar.colorId || matchingVar.color?.id;
-          if (varColorId && varColorId !== selectedColorId) {
+          const varColorId = matchingVar.colorId || matchingVar.color?.id || '';
+          if (varColorId !== selectedColorId) {
             setSelectedColorId(varColorId);
           }
         }
       }
 
-      // If matching variant has its own image, flip gallery to that image!
-      if (matchingVar?.imageUrl) {
-        const varImgIdx = galleryImageObjects.findIndex((img) => img.imageUrl === matchingVar.imageUrl);
-        if (varImgIdx !== -1) {
-          setSelectedImageIdx(varImgIdx);
-        }
+      const imgIdx = findImageIndexForVariant(
+        matchingVar,
+        matchingVar?.colorId || matchingVar?.color?.id || selectedColorId
+      );
+      if (imgIdx !== -1) {
+        setSelectedImageIdx(imgIdx);
       }
     }
   };
 
-  // Thumbnail / Slide Handler: selects image & auto-switches color if image is mapped to a color
+  // Thumbnail / Slide Handler: selects image & auto-switches matching variant (color + size + price)
   const handleSelectImage = (idx) => {
     setIsHoverZooming(false);
     if (idx < 0 || idx >= galleryImages.length) return;
     setSelectedImageIdx(idx);
     const clickedImg = galleryImageObjects[idx];
+    if (!clickedImg) return;
+
+    const matchedVar = product?.variants?.find(
+      (v) =>
+        (clickedImg.variantId && v.id === clickedImg.variantId) ||
+        (v.imageUrl && v.imageUrl === clickedImg.imageUrl)
+    );
+
+    if (matchedVar) {
+      setSelectedColorId(matchedVar.colorId || matchedVar.color?.id || '');
+      setSelectedSizeId(matchedVar.sizeId || matchedVar.size?.id || '');
+      return;
+    }
+
     const clickedColorId = clickedImg?.colorId || clickedImg?.color?.id;
     if (clickedColorId && clickedColorId !== selectedColorId) {
       setSelectedColorId(clickedColorId);

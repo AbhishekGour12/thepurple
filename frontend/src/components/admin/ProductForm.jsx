@@ -3078,7 +3078,7 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                                 onWheel={(e) => e.currentTarget.blur()}
                                 onChange={(e) => {
                                   const nextV = [...prod.variants];
-                                  nextV[vIdx].mrp = e.target.value;
+                                  nextV[vIdx] = { ...nextV[vIdx], mrp: e.target.value };
                                   updateProduct(pIdx, { variants: nextV });
                                 }}
                                 placeholder="MRP ₹"
@@ -3093,7 +3093,7 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                                 onWheel={(e) => e.currentTarget.blur()}
                                 onChange={(e) => {
                                   const nextV = [...prod.variants];
-                                  nextV[vIdx].salePrice = e.target.value;
+                                  nextV[vIdx] = { ...nextV[vIdx], salePrice: e.target.value };
                                   updateProduct(pIdx, { variants: nextV });
                                 }}
                                 placeholder="Sale ₹"
@@ -3114,7 +3114,7 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                                 onWheel={(e) => e.currentTarget.blur()}
                                 onChange={(e) => {
                                   const nextV = [...prod.variants];
-                                  nextV[vIdx].stock = e.target.value;
+                                  nextV[vIdx] = { ...nextV[vIdx], stock: e.target.value };
                                   updateProduct(pIdx, { variants: nextV });
                                 }}
                                 placeholder="Qty"
