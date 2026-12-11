@@ -252,7 +252,19 @@ export const orderController = {
         }
       }
 
-      // 4. Calculate Coupon Discount if applied
+      // 4. Calculate Coupon Discount & Per-User Redemption Conditions
+      const effectiveUserId = req.user?.id || customerDetails?.userId;
+      const userConditions = [];
+      if (effectiveUserId) {
+        userConditions.push({ userId: effectiveUserId });
+      }
+      if (cleanMobile && cleanMobile.length === 10) {
+        userConditions.push({ customerMobile: { [Op.iLike]: `%${cleanMobile}` } });
+      }
+      if (customerEmail && String(customerEmail).trim()) {
+        userConditions.push({ customerEmail: { [Op.iLike]: String(customerEmail).trim() } });
+      }
+
       let discountAmount = 0;
       let isCouponFreeShipping = false;
       let validCoupon = null;
@@ -272,18 +284,6 @@ export const orderController = {
           }
 
           // 2. Check Per-User Redemption Limit
-          const effectiveUserId = req.user?.id || customerDetails?.userId;
-          const userConditions = [];
-          if (effectiveUserId) {
-            userConditions.push({ userId: effectiveUserId });
-          }
-          if (cleanMobile && cleanMobile.length === 10) {
-            userConditions.push({ customerMobile: { [Op.iLike]: `%${cleanMobile}` } });
-          }
-          if (customerEmail && customerEmail.trim()) {
-            userConditions.push({ customerEmail: { [Op.iLike]: customerEmail.trim() } });
-          }
-
           if (validCoupon.usageLimitPerUser && validCoupon.usageLimitPerUser > 0 && userConditions.length > 0) {
             const userOrdersCount = await Order.count({
               where: {
@@ -421,7 +421,7 @@ export const orderController = {
    * 3. Verify Payment & Create Order in DB & Shiprocket
    */
   async verifyPaymentAndCreateOrder(req, res, next) {
-    const transaction = await sequelize.transaction();
+    let transaction;
     try {
       const {
         razorpay_order_id,
@@ -443,57 +443,75 @@ export const orderController = {
       });
 
       if (!isValidSignature) {
-        await transaction.rollback();
         return ApiResponse.error(res, 'Payment verification failed: Invalid transaction signature', 400);
       }
 
-      // 1b. Resolve or Auto-Provision Customer User ID safely
-      let userId = req.user?.id || null;
+      // 1a. Idempotency check: if this Razorpay payment was already recorded, return existing order
+      if (razorpay_payment_id) {
+        const existingPayment = await Payment.findOne({
+          where: { gatewayPaymentId: razorpay_payment_id },
+          include: [{ model: Order, as: 'order', include: [{ model: OrderItem, as: 'items' }] }],
+        });
+        if (existingPayment?.order) {
+          return ApiResponse.success(
+            res,
+            {
+              orderId: existingPayment.order.id,
+              orderNumber: existingPayment.order.orderNumber,
+              status: existingPayment.order.status,
+              totalAmount: existingPayment.order.totalAmount,
+              paymentStatus: existingPayment.order.paymentStatus,
+              customerName: existingPayment.order.customerName,
+              pincode: existingPayment.order.pincode,
+              shiprocketOrderId: existingPayment.order.shiprocketOrderId || null,
+              itemsCount: existingPayment.order.items?.length || items?.length || 1,
+            },
+            'Order placed successfully 🎉'
+          );
+        }
+      }
 
-      if (!userId && (customerDetails.customerEmail || customerDetails.customerMobile)) {
+      // 1b. Resolve or Auto-Provision Customer User ID OUTSIDE the order transaction
+      // (So any non-critical user profile constraint cannot abort the PostgreSQL order/payment transaction)
+      let userId = req.user?.id || null;
+      const normalizedMobile = String(customerDetails?.customerMobile || '').replace(/\D/g, '').slice(-10);
+      const normalizedPincode = String(customerDetails?.pincode || '').replace(/\D/g, '').slice(0, 10);
+
+      if (!userId && (customerDetails?.customerEmail || normalizedMobile)) {
         try {
           const cleanEmail = customerDetails.customerEmail ? String(customerDetails.customerEmail).trim().toLowerCase() : null;
-          const cleanMobile = String(customerDetails.customerMobile || '').replace(/\D/g, '').slice(-10);
 
           let matchedUser = null;
           if (cleanEmail) {
-            matchedUser = await User.findOne({ where: { email: cleanEmail }, transaction });
+            matchedUser = await User.findOne({ where: { email: cleanEmail } });
           }
-          if (!matchedUser && cleanMobile && cleanMobile.length === 10) {
-            matchedUser = await User.findOne({ where: { mobile: cleanMobile }, transaction });
+          if (!matchedUser && normalizedMobile && normalizedMobile.length === 10) {
+            matchedUser = await User.findOne({ where: { mobile: normalizedMobile } });
           }
 
           if (!matchedUser) {
-            // Auto-provision customer account for guest checkout
-            matchedUser = await User.create(
-              {
-                name: (customerDetails.customerName || 'Customer').trim(),
-                email: cleanEmail || null,
-                mobile: (cleanMobile && cleanMobile.length === 10) ? cleanMobile : null,
-                shippingAddress: customerDetails.shippingAddress ? customerDetails.shippingAddress.trim() : null,
-                landmark: customerDetails.landmark ? customerDetails.landmark.trim() : null,
-                city: customerDetails.city ? customerDetails.city.trim() : null,
-                state: customerDetails.state ? customerDetails.state.trim() : null,
-                pincode: customerDetails.pincode ? String(customerDetails.pincode).trim() : null,
-                role: 'CUSTOMER',
-                status: 'ACTIVE',
-                lastLoginAt: new Date(),
-              },
-              { transaction }
-            );
+            matchedUser = await User.create({
+              name: (customerDetails.customerName || 'Customer').trim().slice(0, 100),
+              email: cleanEmail || null,
+              mobile: normalizedMobile && normalizedMobile.length === 10 ? normalizedMobile : null,
+              shippingAddress: customerDetails.shippingAddress ? customerDetails.shippingAddress.trim() : null,
+              landmark: customerDetails.landmark ? customerDetails.landmark.trim() : null,
+              city: customerDetails.city ? customerDetails.city.trim().slice(0, 100) : null,
+              state: customerDetails.state ? customerDetails.state.trim().slice(0, 100) : null,
+              pincode: normalizedPincode || null,
+              role: 'CUSTOMER',
+              status: 'ACTIVE',
+              lastLoginAt: new Date(),
+            });
           } else {
-            // Update existing user profile with latest address
-            await matchedUser.update(
-              {
-                name: customerDetails.customerName?.trim() || matchedUser.name,
-                shippingAddress: customerDetails.shippingAddress ? customerDetails.shippingAddress.trim() : matchedUser.shippingAddress,
-                landmark: customerDetails.landmark ? customerDetails.landmark.trim() : matchedUser.landmark,
-                city: customerDetails.city ? customerDetails.city.trim() : matchedUser.city,
-                state: customerDetails.state ? customerDetails.state.trim() : matchedUser.state,
-                pincode: customerDetails.pincode ? String(customerDetails.pincode).trim() : matchedUser.pincode,
-              },
-              { transaction }
-            );
+            await matchedUser.update({
+              name: customerDetails.customerName?.trim().slice(0, 100) || matchedUser.name,
+              shippingAddress: customerDetails.shippingAddress ? customerDetails.shippingAddress.trim() : matchedUser.shippingAddress,
+              landmark: customerDetails.landmark ? customerDetails.landmark.trim() : matchedUser.landmark,
+              city: customerDetails.city ? customerDetails.city.trim().slice(0, 100) : matchedUser.city,
+              state: customerDetails.state ? customerDetails.state.trim().slice(0, 100) : matchedUser.state,
+              pincode: normalizedPincode || matchedUser.pincode,
+            });
           }
 
           if (matchedUser) {
@@ -504,21 +522,20 @@ export const orderController = {
         }
       } else if (req.user) {
         try {
-          await req.user.update(
-            {
-              name: customerDetails.customerName?.trim() || req.user.name,
-              shippingAddress: customerDetails.shippingAddress?.trim() || req.user.shippingAddress,
-              landmark: customerDetails.landmark?.trim() || req.user.landmark,
-              city: customerDetails.city?.trim() || req.user.city,
-              state: customerDetails.state?.trim() || req.user.state,
-              pincode: customerDetails.pincode ? String(customerDetails.pincode).trim() : req.user.pincode,
-            },
-            { transaction }
-          );
+          await req.user.update({
+            name: customerDetails.customerName?.trim().slice(0, 100) || req.user.name,
+            shippingAddress: customerDetails.shippingAddress?.trim() || req.user.shippingAddress,
+            landmark: customerDetails.landmark?.trim() || req.user.landmark,
+            city: customerDetails.city?.trim().slice(0, 100) || req.user.city,
+            state: customerDetails.state?.trim().slice(0, 100) || req.user.state,
+            pincode: normalizedPincode || req.user.pincode,
+          });
         } catch (err) {
           console.warn('[OrderController] Could not update req.user address:', err.message);
         }
       }
+
+      transaction = await sequelize.transaction();
 
       const subtotalAmount = parseFloat(amounts?.subtotal || 0);
       const discountAmount = parseFloat(amounts?.discountAmount || 0);
@@ -528,23 +545,25 @@ export const orderController = {
       // 2. Create Order in Database
       const newOrder = await Order.create(
         {
-          orderNumber: orderNumber || `TP-${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 90)}`,
+          orderNumber: (orderNumber || `TP-${Date.now().toString().slice(-6)}${Math.floor(10 + Math.random() * 90)}`).slice(0, 30),
           userId: userId,
           status: 'PAYMENT_RECEIVED',
-          customerName: customerDetails.customerName.trim(),
-          customerMobile: customerDetails.customerMobile.trim(),
-          customerEmail: customerDetails.customerEmail ? customerDetails.customerEmail.trim() : null,
-          shippingAddress: customerDetails.shippingAddress.trim(),
-          city: customerDetails.city.trim(),
-          state: customerDetails.state.trim(),
-          pincode: customerDetails.pincode.trim(),
+          customerName: String(customerDetails.customerName || 'Customer').trim().slice(0, 100),
+          customerMobile: normalizedMobile || String(customerDetails.customerMobile || '').trim().slice(0, 15),
+          customerEmail: customerDetails.customerEmail ? String(customerDetails.customerEmail).trim() : null,
+          shippingAddress: String(customerDetails.shippingAddress || '').trim(),
+          city: String(customerDetails.city || '').trim().slice(0, 100),
+          state: String(customerDetails.state || '').trim().slice(0, 100),
+          pincode: normalizedPincode || String(customerDetails.pincode || '').trim().slice(0, 10),
           subtotalAmount,
           discountAmount,
           shippingAmount,
           totalAmount,
           paymentMethod: 'RAZORPAY',
           paymentStatus: 'PAID',
-          appliedCouponCode: (appliedCouponCode || amounts?.couponCode) ? String(appliedCouponCode || amounts?.couponCode).trim().toUpperCase() : null,
+          appliedCouponCode: (appliedCouponCode || amounts?.couponCode)
+            ? String(appliedCouponCode || amounts?.couponCode).trim().toUpperCase().slice(0, 50)
+            : null,
           notes: customerDetails.notes || 'Order placed via Online Checkout',
         },
         { transaction }
@@ -558,13 +577,14 @@ export const orderController = {
         const itemPrice = parseFloat(item.price || 0);
         const itemLineTotal = itemPrice * itemQty;
         const prodId = item.productId || item.id || null;
+        const rawSku = item.sku || item.variantSku || item.slug || `SKU-${prodId || Date.now()}`;
 
         const record = await OrderItem.create(
           {
             orderId: newOrder.id,
             productId: prodId,
-            productName: item.productName || item.name || 'Jewellery Item',
-            sku: item.slug || `SKU-${item.productId || Date.now()}`,
+            productName: String(item.productName || item.name || 'Jewellery Item').slice(0, 255),
+            sku: String(rawSku).slice(0, 255),
             price: itemPrice,
             quantity: itemQty,
             totalPrice: itemLineTotal,
@@ -697,7 +717,9 @@ export const orderController = {
         'Order placed successfully 🎉'
       );
     } catch (error) {
-      await transaction.rollback();
+      if (transaction) {
+        await transaction.rollback().catch(() => {});
+      }
       next(error);
     }
   },

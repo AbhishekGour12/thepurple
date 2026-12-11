@@ -95,12 +95,13 @@ export default function OrderDetailsPage() {
     }
   };
 
+  const isCancelled = order?.status === 'CANCELLED';
   const trackingSteps = [
-    { key: 'CONFIRMED', label: 'Order Confirmed', done: Boolean(order?.status) },
-    { key: 'PACKING', label: 'Warehouse Packing', done: ['PACKING', 'SHIPROCKET_PICKUP', 'IN_TRANSIT', 'DELIVERED'].includes(order?.status) },
-    { key: 'DISPATCHED', label: 'Handed to Courier', done: ['SHIPROCKET_PICKUP', 'IN_TRANSIT', 'DELIVERED'].includes(order?.status) || Boolean(order?.awbCode) },
-    { key: 'IN_TRANSIT', label: 'In Transit', done: ['IN_TRANSIT', 'DELIVERED'].includes(order?.status) },
-    { key: 'DELIVERED', label: 'Delivered', done: order?.status === 'DELIVERED' },
+    { key: 'CONFIRMED', label: 'Order Confirmed', done: !isCancelled && Boolean(order?.status) },
+    { key: 'PACKING', label: 'Warehouse Packing', done: !isCancelled && ['PACKING', 'SHIPROCKET_PICKUP', 'IN_TRANSIT', 'DELIVERED'].includes(order?.status) },
+    { key: 'DISPATCHED', label: 'Handed to Courier', done: !isCancelled && ['SHIPROCKET_PICKUP', 'IN_TRANSIT', 'DELIVERED'].includes(order?.status) },
+    { key: 'IN_TRANSIT', label: 'In Transit', done: !isCancelled && ['IN_TRANSIT', 'DELIVERED'].includes(order?.status) },
+    { key: 'DELIVERED', label: 'Delivered', done: !isCancelled && order?.status === 'DELIVERED' },
   ];
 
   if (loading) {

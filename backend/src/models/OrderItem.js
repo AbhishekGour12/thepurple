@@ -32,7 +32,7 @@ export const OrderItem = sequelize.define(
       allowNull: false,
     },
     sku: {
-      type: DataTypes.STRING(60),
+      type: DataTypes.STRING(255),
       allowNull: false,
     },
     price: {

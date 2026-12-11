@@ -778,8 +778,12 @@ class ShiprocketService {
       shipmentStatus = 'OUT_FOR_DELIVERY';
       displayStatus = 'Out for Delivery';
     }
-    // 3. CANCELLED Check (ID 8, 16, 43 or text matching CANCEL)
-    else if (id === 8 || id === 16 || id === 43 || raw.includes('CANCEL')) {
+    // 3. CANCELLED Check (ID 8 = Canceled, ID 16 = Cancellation Requested, or explicit CANCEL without PICKUP/FAIL)
+    else if (
+      id === 8 ||
+      id === 16 ||
+      (raw.includes('CANCEL') && !raw.includes('PICKUP') && !raw.includes('FAIL'))
+    ) {
       orderStatus = 'CANCELLED';
       shipmentStatus = 'CANCELLED';
       displayStatus = 'Cancelled';
@@ -1006,9 +1010,11 @@ class ShiprocketService {
         }
       }
 
-      // 4. Update Order
+      // 4. Update Order (Never overwrite a locally cancelled order with stale non-terminal courier updates)
+      const effectiveOrderStatus = order.status === 'CANCELLED' ? 'CANCELLED' : orderStatus;
+      const effectiveShipmentStatus = order.status === 'CANCELLED' ? 'CANCELLED' : shipmentStatus;
       const updateData = {
-        status: orderStatus,
+        status: effectiveOrderStatus,
       };
       if (awb && !order.awbCode) updateData.awbCode = String(awb);
       if (courierName && (!order.courierName || order.courierName === 'Shiprocket Express')) {
@@ -1035,7 +1041,7 @@ class ShiprocketService {
 
       if (order.shipment) {
         await order.shipment.update({
-          status: shipmentStatus,
+          status: effectiveShipmentStatus,
           awbCode: awb || order.shipment.awbCode,
           courierName: courierName || order.shipment.courierName,
           trackingUrl: trackingUrl || order.shipment.trackingUrl,
@@ -1049,7 +1055,7 @@ class ShiprocketService {
           shiprocketShipmentId: srShipmentId ? String(srShipmentId) : order.shiprocketShipmentId,
           shiprocketOrderId: srOrderId ? String(srOrderId) : order.shiprocketOrderId,
           awbCode: awb || order.awbCode,
-          status: shipmentStatus,
+          status: effectiveShipmentStatus,
           trackingUrl: trackingUrl,
           estimatedDeliveryDate: etd ? new Date(etd) : null,
           lastTrackingUpdate: trackingUpdateData,
@@ -1137,9 +1143,11 @@ class ShiprocketService {
       const orderStatus = trackInfo.orderStatus || this.mapShiprocketStatus(trackInfo.rawStatus || trackInfo.currentStatus, trackInfo.statusId).orderStatus;
       const shipmentStatus = trackInfo.shipmentStatus || this.mapShiprocketStatus(trackInfo.rawStatus || trackInfo.currentStatus, trackInfo.statusId).shipmentStatus;
 
-      // Update Order
+      // Update Order (preserve CANCELLED state if already cancelled)
+      const effectiveOrderStatus = order.status === 'CANCELLED' ? 'CANCELLED' : orderStatus;
+      const effectiveShipmentStatus = order.status === 'CANCELLED' ? 'CANCELLED' : shipmentStatus;
       const updatePayload = {
-        status: orderStatus,
+        status: effectiveOrderStatus,
         trackingUrl: trackInfo.trackUrl || order.trackingUrl,
       };
       if (trackInfo.courierName && (!order.courierName || order.courierName === 'Shiprocket Express')) {
@@ -1165,7 +1173,7 @@ class ShiprocketService {
 
       if (order.shipment) {
         await order.shipment.update({
-          status: shipmentStatus,
+          status: effectiveShipmentStatus,
           awbCode: effectiveAwb,
           courierName: trackInfo.courierName || order.shipment.courierName,
           trackingUrl: trackInfo.trackUrl || order.shipment.trackingUrl,
@@ -1179,7 +1187,7 @@ class ShiprocketService {
           shiprocketShipmentId: order.shiprocketShipmentId,
           shiprocketOrderId: order.shiprocketOrderId,
           awbCode: effectiveAwb,
-          status: shipmentStatus,
+          status: effectiveShipmentStatus,
           trackingUrl: trackInfo.trackUrl || order.trackingUrl,
           estimatedDeliveryDate: trackInfo.expectedDate ? new Date(trackInfo.expectedDate) : null,
           lastTrackingUpdate: trackingPayload,
