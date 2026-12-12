@@ -368,11 +368,27 @@ export const productService = {
 
     if (!resolvedSubcategoryId) throw AppError.badRequest('Subcategory or Category is required');
 
-    const rawPrice = price !== undefined && price !== '' ? price : regularPrice;
-    const rawSalePrice = salePrice !== undefined && salePrice !== '' ? salePrice : sellingPrice;
+    const rawPrice = price !== undefined && price !== '' && price !== null ? price : regularPrice;
+    const rawSalePrice = salePrice !== undefined && salePrice !== '' && salePrice !== null ? salePrice : sellingPrice;
 
-    const numPrice = parseFloat(rawPrice);
-    const numSalePrice = rawSalePrice !== undefined && rawSalePrice !== '' ? parseFloat(rawSalePrice) : numPrice;
+    const hasVariants = Array.isArray(variants) && variants.length > 0;
+    let numPrice = rawPrice !== undefined && rawPrice !== '' && rawPrice !== null ? parseFloat(rawPrice) : NaN;
+    let numSalePrice = rawSalePrice !== undefined && rawSalePrice !== '' && rawSalePrice !== null ? parseFloat(rawSalePrice) : NaN;
+
+    if ((isNaN(numPrice) || numPrice < 0) && hasVariants) {
+      const firstValidVar = variants.find((v) => v.mrp !== undefined && v.mrp !== '' && v.mrp !== null && !isNaN(parseFloat(v.mrp)));
+      if (firstValidVar) {
+        numPrice = parseFloat(firstValidVar.mrp);
+      }
+    }
+    if (isNaN(numSalePrice)) {
+      if (hasVariants) {
+        const firstValidSale = variants.find((v) => v.salePrice !== undefined && v.salePrice !== '' && v.salePrice !== null && !isNaN(parseFloat(v.salePrice)));
+        numSalePrice = firstValidSale ? parseFloat(firstValidSale.salePrice) : numPrice;
+      } else {
+        numSalePrice = numPrice;
+      }
+    }
 
     if (isNaN(numPrice) || numPrice < 0) throw AppError.badRequest('Price (MRP) must be a positive number');
     if (isNaN(numSalePrice) || numSalePrice < 0) throw AppError.badRequest('Sale price must be a positive number');
@@ -504,8 +520,11 @@ export const productService = {
             variantSku = `${variantSku}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
           }
 
-          const vMrp = v.mrp !== undefined && v.mrp !== '' && !isNaN(parseFloat(v.mrp)) ? parseFloat(v.mrp) : numPrice;
-          const vSale = v.salePrice !== undefined && v.salePrice !== '' && !isNaN(parseFloat(v.salePrice)) ? parseFloat(v.salePrice) : numSalePrice;
+          const vMrp = v.mrp !== undefined && v.mrp !== '' && v.mrp !== null && !isNaN(parseFloat(v.mrp)) ? parseFloat(v.mrp) : numPrice;
+          const vSale = v.salePrice !== undefined && v.salePrice !== '' && v.salePrice !== null && !isNaN(parseFloat(v.salePrice)) ? parseFloat(v.salePrice) : vMrp;
+          if (vSale > vMrp) {
+            throw AppError.badRequest(`Variant ${variantSku} selling price (${vSale}) cannot exceed its MRP (${vMrp})`);
+          }
           const vStock = v.stock !== undefined && v.stock !== '' && !isNaN(parseInt(v.stock, 10)) ? Math.max(0, parseInt(v.stock, 10)) : 0;
           const vColor = isUuid(v.colorId) ? v.colorId.trim() : null;
           const vSize = isUuid(v.sizeId) ? v.sizeId.trim() : null;
@@ -769,8 +788,11 @@ export const productService = {
             variantSku = `${variantSku}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
           }
 
-          const vMrp = v.mrp !== undefined && v.mrp !== '' && !isNaN(parseFloat(v.mrp)) ? parseFloat(v.mrp) : currentPrice;
-          const vSale = v.salePrice !== undefined && v.salePrice !== '' && !isNaN(parseFloat(v.salePrice)) ? parseFloat(v.salePrice) : currentSalePrice;
+          const vMrp = v.mrp !== undefined && v.mrp !== '' && v.mrp !== null && !isNaN(parseFloat(v.mrp)) ? parseFloat(v.mrp) : currentPrice;
+          const vSale = v.salePrice !== undefined && v.salePrice !== '' && v.salePrice !== null && !isNaN(parseFloat(v.salePrice)) ? parseFloat(v.salePrice) : vMrp;
+          if (vSale > vMrp) {
+            throw AppError.badRequest(`Variant ${variantSku} selling price (${vSale}) cannot exceed its MRP (${vMrp})`);
+          }
           const vStock = v.stock !== undefined && v.stock !== '' && !isNaN(parseInt(v.stock, 10)) ? Math.max(0, parseInt(v.stock, 10)) : 0;
           const vColor = isUuid(v.colorId) ? v.colorId.trim() : null;
           const vSize = isUuid(v.sizeId) ? v.sizeId.trim() : null;

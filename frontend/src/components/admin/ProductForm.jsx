@@ -584,211 +584,95 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
     } catch {}
   };
 
-  // Global Submit Handler (Validates & saves all products)
-  const handleSubmitAll = async (e) => {
-    if (e) e.preventDefault();
-    setGlobalError('');
-
-    // Step 1: Validation across all product forms
-    for (let i = 0; i < products.length; i++) {
-      const p = products[i];
-      const prodNum = i + 1;
-      if (!p.name.trim()) {
-        setGlobalError(`Product #${prodNum}: Name is required`);
-        updateProduct(i, { isCollapsed: false });
-        const el = document.getElementById(`product-card-${p.clientId}`);
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-        return;
-      }
-      if (!p.sku.trim()) {
-        setGlobalError(`Product #${prodNum} (${p.name}): SKU is required`);
-        updateProduct(i, { isCollapsed: false });
-        const el = document.getElementById(`product-card-${p.clientId}`);
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-        return;
-      }
-      if (!p.selectedSubcategory) {
-        setGlobalError(`Product #${prodNum} (${p.name}): Please select Category & Subcategory`);
-        updateProduct(i, { isCollapsed: false });
-        const el = document.getElementById(`product-card-${p.clientId}`);
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-        return;
-      }
-      if (!p.price || parseFloat(p.price) < 0) {
-        setGlobalError(`Product #${prodNum} (${p.name}): Valid MRP price is required`);
-        updateProduct(i, { isCollapsed: false });
-        const el = document.getElementById(`product-card-${p.clientId}`);
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-        return;
-      }
-      if (p.salePrice && parseFloat(p.salePrice) > parseFloat(p.price)) {
-        setGlobalError(`Product #${prodNum} (${p.name}): Offer/Selling price cannot exceed MRP`);
-        updateProduct(i, { isCollapsed: false });
-        const el = document.getElementById(`product-card-${p.clientId}`);
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-        return;
-      }
-    }
-
-    // Step 2: Submission Process
-    setSubmitting(true);
-    const totalToSave = products.length;
-    let savedCount = 0;
-    const remainingProducts = [...products];
-
-    try {
-      for (let i = 0; i < products.length; i++) {
-        const p = products[i];
-        setSubmitProgress({
-          current: i + 1,
-          total: totalToSave,
-          currentName: p.name || `Product #${i + 1}`,
-        });
-
-        const numMrp = parseFloat(p.price) || 0;
-        const hasSalePrice =
-          p.salePrice !== '' && p.salePrice !== undefined && p.salePrice !== null && !isNaN(parseFloat(p.salePrice));
-        const numSale = hasSalePrice ? parseFloat(p.salePrice) : numMrp;
-        const discountPercent = numMrp > 0 ? Math.max(0, Math.round(((numMrp - numSale) / numMrp) * 100)) : 0;
-
-        const payload = {
-          name: p.name.trim(),
-          sku: p.sku.trim().toUpperCase(),
-          brand: p.brand.trim(),
-          subcategoryId: p.selectedSubcategory,
-          price: parseFloat(p.price),
-          salePrice: numSale,
-          discountPercent,
-          taxRate: parseFloat(p.taxRate) || 0,
-          hsnCode: p.hsnCode.trim() || undefined,
-          stock: parseInt(p.stock, 10) || 0,
-          lowStockThreshold: parseInt(p.lowStockThreshold, 10) || 5,
-          status: p.status,
-          badge: p.badge ? p.badge.trim() : null,
-          isFeatured: Boolean(p.isFeatured),
-          isBestSeller: Boolean(p.isBestSeller) || p.badge?.toUpperCase() === 'BESTSELLER',
-          isBulk: Boolean(p.isBulk),
-          minOrderQuantity: Boolean(p.isBulk) ? Math.max(1, parseInt(p.minOrderQuantity, 10) || 1) : 1,
-          shortDescription: p.shortDescription.trim() || undefined,
-          description: p.description.trim() || undefined,
-          specifications: p.specifications.trim() || undefined,
-          careInstructions: p.careInstructions.trim() || undefined,
-          tags: p.tags
-            ? p.tags
-                .split(',')
-                .map((t) => t.trim())
-                .filter(Boolean)
-            : [],
-          attributeValueIds: p.selectedAttrValIds,
-          weightGrams: p.weightGrams ? parseFloat(p.weightGrams) : undefined,
-          lengthCm: p.lengthCm ? parseFloat(p.lengthCm) : undefined,
-          widthCm: p.widthCm ? parseFloat(p.widthCm) : undefined,
-          heightCm: p.heightCm ? parseFloat(p.heightCm) : undefined,
-          images: p.images.map((img, idx) => ({
-            imageUrl: typeof img === 'string' ? img : img.imageUrl,
-            altText: typeof img === 'object' ? img.altText || p.name : p.name,
-            isPrimary: typeof img === 'object' && img.isPrimary !== undefined ? Boolean(img.isPrimary) : idx === 0,
-            displayOrder: typeof img === 'object' && img.displayOrder !== undefined ? img.displayOrder : idx,
-            colorId: typeof img === 'object' && img.colorId ? img.colorId : null,
-          })),
-          colorIds: Array.from(
-            new Set([
-              ...(p.matrixColors || []),
-              ...(p.variants?.map((v) => v.colorId).filter(Boolean) || []),
-              ...(p.images?.map((img) => (typeof img === 'object' ? img.colorId : null)).filter(Boolean) || []),
-            ])
-          ),
-          sizeIds: Array.from(
-            new Set([
-              ...(p.matrixSizes || []),
-              ...(p.variants?.map((v) => v.sizeId).filter(Boolean) || []),
-            ])
-          ),
-          variants: Array.isArray(p.variants) ? p.variants : [],
-        };
-
-        if (isEdit && p.id) {
-          await adminProductApi.updateProduct(p.id, payload);
-        } else {
-          await adminProductApi.createProduct(payload);
-        }
-
-        savedCount++;
-      }
-
-      setGlobalSuccess(true);
-      setTimeout(() => {
-        router.push('/admin/products');
-      }, 1200);
-    } catch (err) {
-      setGlobalError(
-        `Error saving product (${savedCount + 1} of ${totalToSave}): ${err.message || 'Failed to save product'}`
-      );
-      // Keep remaining unsaved products in form
-      setProducts(remainingProducts.slice(savedCount));
-      setSubmitting(false);
-    }
-  };
-
-  // Single Product Submit Handler (Saves 1 specific product card and removes it from list if multi-form)
-  const handleSaveSingleProduct = async (pIdx) => {
-    setGlobalError('');
-    const p = products[pIdx];
-    if (!p) return;
-    const prodNum = pIdx + 1;
-
-    // Validate this specific product
+  const validateAndBuildPayload = (p, prodNum) => {
     if (!p.name.trim()) {
-      setGlobalError(`Product #${prodNum}: Name is required`);
-      updateProduct(pIdx, { isCollapsed: false });
-      const el = document.getElementById(`product-card-${p.clientId}`);
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      return;
+      return { error: `Product #${prodNum}: Name is required` };
     }
     if (!p.sku.trim()) {
-      setGlobalError(`Product #${prodNum} (${p.name}): SKU is required`);
-      updateProduct(pIdx, { isCollapsed: false });
-      const el = document.getElementById(`product-card-${p.clientId}`);
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      return;
+      return { error: `Product #${prodNum} (${p.name}): SKU is required` };
     }
     if (!p.selectedSubcategory) {
-      setGlobalError(`Product #${prodNum} (${p.name}): Please select Category & Subcategory`);
-      updateProduct(pIdx, { isCollapsed: false });
-      const el = document.getElementById(`product-card-${p.clientId}`);
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      return;
-    }
-    if (!p.price || parseFloat(p.price) < 0) {
-      setGlobalError(`Product #${prodNum} (${p.name}): Valid MRP price is required`);
-      updateProduct(pIdx, { isCollapsed: false });
-      const el = document.getElementById(`product-card-${p.clientId}`);
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      return;
-    }
-    if (p.salePrice && parseFloat(p.salePrice) > parseFloat(p.price)) {
-      setGlobalError(`Product #${prodNum} (${p.name}): Offer/Selling price cannot exceed MRP`);
-      updateProduct(pIdx, { isCollapsed: false });
-      const el = document.getElementById(`product-card-${p.clientId}`);
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-      return;
+      return { error: `Product #${prodNum} (${p.name}): Please select Category & Subcategory` };
     }
 
-    setSavingSingleIdx(pIdx);
+    const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
+    const hasGlobalMrp = p.price !== '' && p.price !== undefined && p.price !== null && !isNaN(parseFloat(p.price));
+    const hasGlobalSale =
+      p.salePrice !== '' && p.salePrice !== undefined && p.salePrice !== null && !isNaN(parseFloat(p.salePrice));
 
-    try {
-      const numMrp = parseFloat(p.price) || 0;
-      const hasSalePrice =
-        p.salePrice !== '' && p.salePrice !== undefined && p.salePrice !== null && !isNaN(parseFloat(p.salePrice));
-      const numSale = hasSalePrice ? parseFloat(p.salePrice) : numMrp;
-      const discountPercent = numMrp > 0 ? Math.max(0, Math.round(((numMrp - numSale) / numMrp) * 100)) : 0;
+    if (!hasVariants && (!hasGlobalMrp || parseFloat(p.price) < 0)) {
+      return { error: `Product #${prodNum} (${p.name}): Valid MRP price is required` };
+    }
+    if (hasGlobalMrp && parseFloat(p.price) < 0) {
+      return { error: `Product #${prodNum} (${p.name}): Global MRP cannot be negative` };
+    }
+    if (hasGlobalMrp && hasGlobalSale && parseFloat(p.salePrice) > parseFloat(p.price)) {
+      return { error: `Product #${prodNum} (${p.name}): Offer/Selling price cannot exceed MRP` };
+    }
 
-      const payload = {
+    // Validate & normalize each variant's own MRP and Selling Price independently
+    const normalizedVariants = [];
+    if (hasVariants) {
+      for (let vIdx = 0; vIdx < p.variants.length; vIdx++) {
+        const v = p.variants[vIdx];
+        const hasVarMrp = v.mrp !== '' && v.mrp !== undefined && v.mrp !== null && !isNaN(parseFloat(v.mrp));
+        const hasVarSale =
+          v.salePrice !== '' && v.salePrice !== undefined && v.salePrice !== null && !isNaN(parseFloat(v.salePrice));
+
+        const resolvedVarMrp = hasVarMrp ? parseFloat(v.mrp) : hasGlobalMrp ? parseFloat(p.price) : NaN;
+        if (isNaN(resolvedVarMrp) || resolvedVarMrp < 0) {
+          return {
+            error: `Product #${prodNum} (${p.name}): Variant #${vIdx + 1} (${v.sku || 'Row'}) requires a valid MRP`,
+          };
+        }
+
+        const resolvedVarSale = hasVarSale
+          ? parseFloat(v.salePrice)
+          : hasGlobalSale
+          ? parseFloat(p.salePrice)
+          : resolvedVarMrp;
+
+        if (isNaN(resolvedVarSale) || resolvedVarSale < 0) {
+          return {
+            error: `Product #${prodNum} (${p.name}): Variant #${vIdx + 1} (${v.sku || 'Row'}) requires a valid Offer/Sale price`,
+          };
+        }
+        if (resolvedVarSale > resolvedVarMrp) {
+          return {
+            error: `Product #${prodNum} (${p.name}): Variant #${vIdx + 1} (${v.sku || 'Row'}) Offer price (₹${resolvedVarSale}) cannot exceed its MRP (₹${resolvedVarMrp})`,
+          };
+        }
+
+        normalizedVariants.push({
+          ...v,
+          mrp: resolvedVarMrp,
+          salePrice: resolvedVarSale,
+        });
+      }
+    }
+
+    let numMrp = hasGlobalMrp ? parseFloat(p.price) : 0;
+    let numSale = hasGlobalSale ? parseFloat(p.salePrice) : numMrp;
+
+    // When global MRP is left blank on a variant product, derive base product price from variants without mutating variants
+    if (!hasGlobalMrp && normalizedVariants.length > 0) {
+      const baseVariant = normalizedVariants.reduce(
+        (min, cur) => (cur.salePrice < min.salePrice ? cur : min),
+        normalizedVariants[0]
+      );
+      numMrp = baseVariant.mrp;
+      numSale = hasGlobalSale ? parseFloat(p.salePrice) : baseVariant.salePrice;
+    }
+
+    const discountPercent = numMrp > 0 ? Math.max(0, Math.round(((numMrp - numSale) / numMrp) * 100)) : 0;
+
+    return {
+      payload: {
         name: p.name.trim(),
         sku: p.sku.trim().toUpperCase(),
         brand: p.brand.trim(),
         subcategoryId: p.selectedSubcategory,
-        price: parseFloat(p.price),
+        price: numMrp,
         salePrice: numSale,
         discountPercent,
         taxRate: parseFloat(p.taxRate) || 0,
@@ -826,19 +710,98 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
         colorIds: Array.from(
           new Set([
             ...(p.matrixColors || []),
-            ...(p.variants?.map((v) => v.colorId).filter(Boolean) || []),
+            ...(normalizedVariants.map((v) => v.colorId).filter(Boolean) || []),
             ...(p.images?.map((img) => (typeof img === 'object' ? img.colorId : null)).filter(Boolean) || []),
           ])
         ),
         sizeIds: Array.from(
           new Set([
             ...(p.matrixSizes || []),
-            ...(p.variants?.map((v) => v.sizeId).filter(Boolean) || []),
+            ...(normalizedVariants.map((v) => v.sizeId).filter(Boolean) || []),
           ])
         ),
-        variants: Array.isArray(p.variants) ? p.variants : [],
-      };
+        variants: normalizedVariants,
+      },
+    };
+  };
 
+  // Global Submit Handler (Validates & saves all products)
+  const handleSubmitAll = async (e) => {
+    if (e) e.preventDefault();
+    setGlobalError('');
+
+    // Step 1: Validation across all product forms
+    const builtPayloads = [];
+    for (let i = 0; i < products.length; i++) {
+      const p = products[i];
+      const { payload, error } = validateAndBuildPayload(p, i + 1);
+      if (error) {
+        setGlobalError(error);
+        updateProduct(i, { isCollapsed: false });
+        const el = document.getElementById(`product-card-${p.clientId}`);
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
+      builtPayloads.push({ product: p, payload });
+    }
+
+    // Step 2: Submission Process
+    setSubmitting(true);
+    const totalToSave = products.length;
+    let savedCount = 0;
+    const remainingProducts = [...products];
+
+    try {
+      for (let i = 0; i < builtPayloads.length; i++) {
+        const { product: p, payload } = builtPayloads[i];
+        setSubmitProgress({
+          current: i + 1,
+          total: totalToSave,
+          currentName: p.name || `Product #${i + 1}`,
+        });
+
+        if (isEdit && p.id) {
+          await adminProductApi.updateProduct(p.id, payload);
+        } else {
+          await adminProductApi.createProduct(payload);
+        }
+
+        savedCount++;
+      }
+
+      setGlobalSuccess(true);
+      setTimeout(() => {
+        router.push('/admin/products');
+      }, 1200);
+    } catch (err) {
+      setGlobalError(
+        `Error saving product (${savedCount + 1} of ${totalToSave}): ${err.message || 'Failed to save product'}`
+      );
+      // Keep remaining unsaved products in form
+      setProducts(remainingProducts.slice(savedCount));
+      setSubmitting(false);
+    }
+  };
+
+  // Single Product Submit Handler (Saves 1 specific product card and removes it from list if multi-form)
+  const handleSaveSingleProduct = async (pIdx) => {
+    setGlobalError('');
+    const p = products[pIdx];
+    if (!p) return;
+    const prodNum = pIdx + 1;
+
+    const { payload, error } = validateAndBuildPayload(p, prodNum);
+    if (error) {
+      setGlobalError(error);
+      updateProduct(pIdx, { isCollapsed: false });
+      const el = document.getElementById(`product-card-${p.clientId}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+
+    setSavingSingleIdx(pIdx);
+
+    try {
       if (isEdit && p.id) {
         await adminProductApi.updateProduct(p.id, payload);
       } else {
@@ -1766,17 +1729,17 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                             marginBottom: '6px',
                           }}
                         >
-                          MRP (₹) *
+                          MRP (₹) {prod.variants?.length > 0 ? <span style={{ color: '#6B7280', fontWeight: 500, fontSize: '11.5px' }}>(Optional)</span> : '*'}
                         </label>
                         <input
                           type="number"
-                          required
+                          required={!prod.variants || prod.variants.length === 0}
                           min={0}
                           step="0.01"
                           value={prod.price}
                           onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => updateProduct(pIdx, { price: e.target.value })}
-                          placeholder="2499"
+                          placeholder={prod.variants?.length > 0 ? 'Optional (uses variant MRP)' : '2499'}
                           style={inputStyle}
                         />
                       </div>
@@ -1791,17 +1754,17 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                             marginBottom: '6px',
                           }}
                         >
-                          Selling Price (₹) *
+                          Selling Price (₹) {prod.variants?.length > 0 ? <span style={{ color: '#6B7280', fontWeight: 500, fontSize: '11.5px' }}>(Optional)</span> : '*'}
                         </label>
                         <input
                           type="number"
-                          required
+                          required={!prod.variants || prod.variants.length === 0}
                           min={0}
                           step="0.01"
                           value={prod.salePrice}
                           onWheel={(e) => e.currentTarget.blur()}
                           onChange={(e) => updateProduct(pIdx, { salePrice: e.target.value })}
-                          placeholder="1799"
+                          placeholder={prod.variants?.length > 0 ? 'Optional (uses variant Offer)' : '1799'}
                           style={inputStyle}
                         />
                       </div>
