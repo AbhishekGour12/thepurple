@@ -269,19 +269,26 @@ export default function ProductDetailPage({ slug }) {
         if (isMounted) {
           setProduct(prod);
 
-          // Default variant & color setup
+          // Default variant & color setup: prioritize the Primary image's variant first!
+          const primaryImg = prod.images?.find((img) => img.isPrimary) || prod.images?.[0] || null;
           let initialColorId = '';
           let initialSizeId = '';
 
           if (prod.variants && prod.variants.length > 0) {
-            // 1. Pick from the first variant so color+size match a valid variant
-            const firstVar = prod.variants[0];
-            initialColorId = firstVar.colorId || firstVar.color?.id || '';
-            initialSizeId = firstVar.sizeId || firstVar.size?.id || '';
+            const primaryVar =
+              (primaryImg?.imageUrl && prod.variants.find((v) => v.imageUrl && v.imageUrl === primaryImg.imageUrl)) ||
+              (primaryImg?.colorId && prod.variants.find((v) => (v.colorId || v.color?.id) === primaryImg.colorId)) ||
+              prod.variants[0];
+
+            initialColorId = primaryVar.colorId || primaryVar.color?.id || '';
+            initialSizeId = primaryVar.sizeId || primaryVar.size?.id || '';
           }
 
-          // Fallback ONLY IF no variants exist or variants have no color/size defined
+          // Fallback ONLY IF no variants exist
           if (!prod.variants || prod.variants.length === 0) {
+            if (!initialColorId && primaryImg) {
+              initialColorId = primaryImg.colorId || primaryImg.color?.id || '';
+            }
             if (!initialColorId && prod.images && prod.images.length > 0) {
               const firstImgWithColor = prod.images.find((img) => img.colorId || img.color?.id);
               if (firstImgWithColor) {
@@ -300,6 +307,7 @@ export default function ProductDetailPage({ slug }) {
 
           setSelectedColorId(initialColorId || '');
           setSelectedSizeId(initialSizeId || '');
+          setSelectedImageIdx(0);
 
           // Fetch Related Products from same subcategory/category
           const categorySlug = prod.subcategory?.category?.slug || prod.subcategory?.categoryId;
@@ -328,9 +336,22 @@ export default function ProductDetailPage({ slug }) {
     };
   }, [slug]);
 
-  // Available unique colors from variants AND/OR product images
+  // Available unique colors from variants AND/OR product images (Primary image's color placed first)
   const availableColors = useMemo(() => {
     const map = new Map();
+    const primaryImg = product?.images?.find((img) => img.isPrimary) || product?.images?.[0] || null;
+    const primaryVariant =
+      (primaryImg?.imageUrl && product?.variants?.find((v) => v.imageUrl && v.imageUrl === primaryImg.imageUrl)) ||
+      (primaryImg?.colorId && product?.variants?.find((v) => (v.colorId || v.color?.id) === primaryImg.colorId)) ||
+      null;
+    const primaryColorId = primaryVariant?.colorId || primaryVariant?.color?.id || primaryImg?.colorId || primaryImg?.color?.id || null;
+
+    const sortPrimaryFirst = (arr) => {
+      if (!primaryColorId) return arr;
+      const idx = arr.findIndex((c) => c.id === primaryColorId);
+      if (idx <= 0) return arr;
+      return [arr[idx], ...arr.slice(0, idx), ...arr.slice(idx + 1)];
+    };
 
     const variantsHaveColor = product?.variants?.some((v) => v.colorId || v.color?.id);
 
@@ -349,7 +370,7 @@ export default function ProductDetailPage({ slug }) {
           });
         }
       });
-      return Array.from(map.values());
+      return sortPrimaryFirst(Array.from(map.values()));
     }
 
     // If product has variants, but NO variants have colors, do not show artificial color swatches
@@ -394,7 +415,7 @@ export default function ProductDetailPage({ slug }) {
       });
     }
 
-    return Array.from(map.values());
+    return sortPrimaryFirst(Array.from(map.values()));
   }, [product]);
 
   const availableSizes = useMemo(() => {

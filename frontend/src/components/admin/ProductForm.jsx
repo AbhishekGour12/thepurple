@@ -655,12 +655,16 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
     let numMrp = hasGlobalMrp ? parseFloat(p.price) : 0;
     let numSale = hasGlobalSale ? parseFloat(p.salePrice) : numMrp;
 
-    // When global MRP is left blank on a variant product, derive base product price from variants without mutating variants
+    // When global MRP is left blank on a variant product, prefer the Primary image's variant for base product price
     if (!hasGlobalMrp && normalizedVariants.length > 0) {
-      const baseVariant = normalizedVariants.reduce(
-        (min, cur) => (cur.salePrice < min.salePrice ? cur : min),
-        normalizedVariants[0]
-      );
+      const primaryImg = p.images?.find((img) => img?.isPrimary) || p.images?.[0] || null;
+      const primaryVariant =
+        (primaryImg?.imageUrl && normalizedVariants.find((v) => v.imageUrl && v.imageUrl === primaryImg.imageUrl)) ||
+        (primaryImg?.colorId && normalizedVariants.find((v) => v.colorId === primaryImg.colorId)) ||
+        null;
+      const baseVariant =
+        primaryVariant ||
+        normalizedVariants.reduce((min, cur) => (cur.salePrice < min.salePrice ? cur : min), normalizedVariants[0]);
       numSale = hasGlobalSale ? parseFloat(p.salePrice) : baseVariant.salePrice;
       numMrp = Math.max(baseVariant.mrp, numSale);
     }
@@ -3043,6 +3047,7 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                                 type="number"
                                 min="0"
                                 step="0.01"
+                                autoComplete="off"
                                 value={v.mrp}
                                 onWheel={(e) => e.currentTarget.blur()}
                                 onChange={(e) => {
@@ -3058,6 +3063,7 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                                 type="number"
                                 min="0"
                                 step="0.01"
+                                autoComplete="off"
                                 value={v.salePrice}
                                 onWheel={(e) => e.currentTarget.blur()}
                                 onChange={(e) => {
@@ -3079,6 +3085,7 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
                               <input
                                 type="number"
                                 min="0"
+                                autoComplete="off"
                                 value={v.stock}
                                 onWheel={(e) => e.currentTarget.blur()}
                                 onChange={(e) => {
