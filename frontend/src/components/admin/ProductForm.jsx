@@ -34,6 +34,7 @@ import { adminProductApi } from '@/lib/api/admin/products';
 import { adminCategoryApi } from '@/lib/api/admin/categories';
 import { adminAttributeApi } from '@/lib/api/admin/attributes';
 import { BusyOverlay } from '@/components/admin/BusyUI';
+import { notify } from '@/lib/notify';
 
 // Modals
 import CategoryManagerModal from '@/components/admin/products/CategoryManagerModal';
@@ -660,8 +661,8 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
         (min, cur) => (cur.salePrice < min.salePrice ? cur : min),
         normalizedVariants[0]
       );
-      numMrp = baseVariant.mrp;
       numSale = hasGlobalSale ? parseFloat(p.salePrice) : baseVariant.salePrice;
+      numMrp = Math.max(baseVariant.mrp, numSale);
     }
 
     const discountPercent = numMrp > 0 ? Math.max(0, Math.round(((numMrp - numSale) / numMrp) * 100)) : 0;
@@ -737,9 +738,9 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
       const { payload, error } = validateAndBuildPayload(p, i + 1);
       if (error) {
         setGlobalError(error);
+        notify.error(error);
         updateProduct(i, { isCollapsed: false });
-        const el = document.getElementById(`product-card-${p.clientId}`);
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
+        if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
       builtPayloads.push({ product: p, payload });
@@ -774,9 +775,10 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
         router.push('/admin/products');
       }, 1200);
     } catch (err) {
-      setGlobalError(
-        `Error saving product (${savedCount + 1} of ${totalToSave}): ${err.message || 'Failed to save product'}`
-      );
+      const msg = `Error saving product (${savedCount + 1} of ${totalToSave}): ${err.message || 'Failed to save product'}`;
+      setGlobalError(msg);
+      notify.error(msg);
+      if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
       // Keep remaining unsaved products in form
       setProducts(remainingProducts.slice(savedCount));
       setSubmitting(false);
@@ -793,9 +795,9 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
     const { payload, error } = validateAndBuildPayload(p, prodNum);
     if (error) {
       setGlobalError(error);
+      notify.error(error);
       updateProduct(pIdx, { isCollapsed: false });
-      const el = document.getElementById(`product-card-${p.clientId}`);
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
+      if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -820,7 +822,10 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
         }, 1200);
       }
     } catch (err) {
-      setGlobalError(`Error saving Product #${prodNum} (${p.name}): ${err.message || 'Failed to save product'}`);
+      const msg = `Error saving Product #${prodNum} (${p.name}): ${err.message || 'Failed to save product'}`;
+      setGlobalError(msg);
+      notify.error(msg);
+      if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
     } finally {
       setSavingSingleIdx(null);
     }
@@ -1008,6 +1013,7 @@ export default function ProductForm({ initialData = null, isEdit = false, readOn
 
           {!readOnly && (
             <button
+              type="button"
               onClick={handleSubmitAll}
               disabled={submitting}
               style={{

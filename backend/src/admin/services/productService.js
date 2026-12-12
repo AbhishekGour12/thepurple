@@ -665,19 +665,38 @@ export const productService = {
       updates.subcategoryId = subcategoryId;
     }
 
-    const currentPrice = price !== undefined ? parseFloat(price) : parseFloat(product.price);
-    const currentSalePrice =
-      salePrice !== undefined ? parseFloat(salePrice) : parseFloat(product.salePrice);
+    const hasValidPrice = price !== undefined && price !== '' && price !== null && !isNaN(parseFloat(price));
+    const hasValidSale = salePrice !== undefined && salePrice !== '' && salePrice !== null && !isNaN(parseFloat(salePrice));
+
+    let currentPrice = hasValidPrice ? parseFloat(price) : parseFloat(product.price);
+    let currentSalePrice = hasValidSale ? parseFloat(salePrice) : parseFloat(product.salePrice);
+
+    if (!hasValidPrice && Array.isArray(variants) && variants.length > 0) {
+      const firstValidVar = variants.find((v) => v.mrp !== undefined && v.mrp !== '' && v.mrp !== null && !isNaN(parseFloat(v.mrp)));
+      if (firstValidVar) {
+        currentPrice = parseFloat(firstValidVar.mrp);
+      }
+    }
+    if (!hasValidSale && Array.isArray(variants) && variants.length > 0) {
+      const firstValidSale = variants.find((v) => v.salePrice !== undefined && v.salePrice !== '' && v.salePrice !== null && !isNaN(parseFloat(v.salePrice)));
+      if (firstValidSale) {
+        currentSalePrice = parseFloat(firstValidSale.salePrice);
+      }
+    }
 
     if (currentSalePrice > currentPrice) {
       throw AppError.badRequest(`Selling price (${currentSalePrice}) cannot exceed MRP (${currentPrice})`);
     }
 
-    if (price !== undefined) updates.price = currentPrice;
-    if (salePrice !== undefined) updates.salePrice = currentSalePrice;
+    if (hasValidPrice || (!hasValidPrice && Array.isArray(variants) && variants.length > 0)) {
+      updates.price = currentPrice;
+    }
+    if (hasValidSale || (!hasValidSale && Array.isArray(variants) && variants.length > 0)) {
+      updates.salePrice = currentSalePrice;
+    }
     if (discountPercent !== undefined) {
       updates.discountPercent = parseInt(discountPercent, 10);
-    } else if (price !== undefined || salePrice !== undefined) {
+    } else if (hasValidPrice || hasValidSale || Array.isArray(variants)) {
       updates.discountPercent =
         currentPrice > 0 ? Math.round(((currentPrice - currentSalePrice) / currentPrice) * 100) : 0;
     }
