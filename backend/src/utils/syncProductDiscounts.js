@@ -10,13 +10,15 @@ export const syncProductDiscounts = async () => {
         ELSE 0
       END;
     `);
+    // Only backfill NULL variant MRPs for legacy rows; never overwrite custom variant MRPs
     await sequelize.query(`
       UPDATE "product_variants" pv
       SET "mrp" = p."price"
       FROM "products" p
-      WHERE pv."productId" = p."id";
+      WHERE pv."productId" = p."id"
+        AND pv."mrp" IS NULL;
     `);
-    logger.info('Product discounts and variant MRPs synchronized accurately with salePrice and price.');
+    logger.info('Product discounts synchronized (custom variant MRPs preserved).');
   } catch (err) {
     logger.warn('Could not sync product discounts:', err.message);
   }
