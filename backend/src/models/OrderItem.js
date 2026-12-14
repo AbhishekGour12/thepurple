@@ -27,6 +27,23 @@ export const OrderItem = sequelize.define(
       },
       onDelete: 'SET NULL',
     },
+    variantId: {
+      type: DataTypes.UUID,
+      allowNull: true,
+      references: {
+        model: 'product_variants',
+        key: 'id',
+      },
+      onDelete: 'SET NULL',
+    },
+    variantName: {
+      type: DataTypes.STRING(255),
+      allowNull: true,
+    },
+    imageUrl: {
+      type: DataTypes.TEXT,
+      allowNull: true,
+    },
     productName: {
       type: DataTypes.STRING(255),
       allowNull: false,

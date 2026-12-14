@@ -844,6 +844,7 @@ export default function ProductDetailPage({ slug }) {
         selectedColor: colorName,
         selectedSize: sizeName,
         metaSubtitle: metaSubtitle,
+        variantSku: activeVariant?.sku || product.sku || '',
         imageUrl: currentMainImage,
         badge: badgeText,
         price: currentSalePrice,

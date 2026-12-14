@@ -234,6 +234,14 @@ OrderItem.belongsTo(Product, {
   foreignKey: 'productId',
   as: 'product',
 });
+OrderItem.belongsTo(ProductVariant, {
+  foreignKey: 'variantId',
+  as: 'variant',
+});
+ProductVariant.hasMany(OrderItem, {
+  foreignKey: 'variantId',
+  as: 'orderItems',
+});
 
 // Setup Order & Payment associations
 Order.hasOne(Payment, {

@@ -20,6 +20,8 @@ import {
   ExternalLink,
   Zap,
   ShieldCheck,
+  Package,
+  X,
 } from 'lucide-react';
 import { orderApi } from '@/lib/api/orders';
 import { exportToCSV } from '@/lib/utils/exportToExcel';
@@ -63,6 +65,9 @@ export default function AdminOrdersPage() {
   // Cancel Modal State
   const [cancelModalOrder, setCancelModalOrder] = useState(null);
   const [cancelReasonInput, setCancelReasonInput] = useState('Cancelled by Administrator');
+
+  // Ordered Product & Variant Details Modal State
+  const [productDetailsModalOrder, setProductDetailsModalOrder] = useState(null);
   const [cancelAutoRefund, setCancelAutoRefund] = useState(true);
   const [cancelling, setCancelling] = useState(false);
 
@@ -550,6 +555,13 @@ export default function AdminOrdersPage() {
                         </Link>
                         <div style={{ fontSize: '11px', color: '#6B7280' }}>
                           {order.items?.length || 1} {order.items?.length === 1 ? 'item' : 'items'}
+                          {(() => {
+                            const first = order.items?.[0];
+                            const firstVar =
+                              first?.variantName ||
+                              [first?.variant?.color?.name, first?.variant?.size?.name].filter(Boolean).join(' • ');
+                            return firstVar ? ` • ${firstVar}` : '';
+                          })()}
                         </div>
                       </td>
 
@@ -698,6 +710,28 @@ export default function AdminOrdersPage() {
                               <span>Live Tracking</span>
                             </button>
                           )}
+
+                          <button
+                            type="button"
+                            onClick={() => setProductDetailsModalOrder(order)}
+                            title="View Ordered Product & Variant Details"
+                            style={{
+                              padding: '5px 10px',
+                              borderRadius: '6px',
+                              backgroundColor: '#F3E8FF',
+                              border: '1px solid #D8B4FE',
+                              color: '#7E22CE',
+                              fontSize: '11.5px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                            }}
+                          >
+                            <Package size={12} />
+                            <span>Product Details</span>
+                          </button>
 
                           <Link
                             href={`/admin/orders/${order.id}`}
@@ -1255,6 +1289,291 @@ export default function AdminOrdersPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Ordered Product & Variant Details Modal */}
+      {productDetailsModalOrder && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(17, 24, 39, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 9999,
+            padding: '16px',
+          }}
+          onClick={() => setProductDetailsModalOrder(null)}
+        >
+          <div
+            style={{
+              backgroundColor: '#FFFFFF',
+              borderRadius: '16px',
+              width: '100%',
+              maxWidth: '680px',
+              maxHeight: '88vh',
+              display: 'flex',
+              flexDirection: 'column',
+              boxShadow: '0 24px 48px rgba(0, 0, 0, 0.18)',
+              overflow: 'hidden',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                padding: '18px 22px',
+                borderBottom: '1px solid #E5E7EB',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                backgroundColor: '#FAF5FF',
+              }}
+            >
+              <div>
+                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 800, color: '#1E1B4B' }}>
+                  Ordered Product &amp; Variant Details
+                </h3>
+                <div style={{ fontSize: '12px', color: '#6B7280', marginTop: '2px' }}>
+                  Order <strong style={{ color: '#7E22CE' }}>{productDetailsModalOrder.orderNumber}</strong> •{' '}
+                  {productDetailsModalOrder.customerName} ({productDetailsModalOrder.items?.length || 0}{' '}
+                  {productDetailsModalOrder.items?.length === 1 ? 'item' : 'items'})
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setProductDetailsModalOrder(null)}
+                style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #E5E7EB',
+                  borderRadius: '8px',
+                  padding: '6px',
+                  cursor: 'pointer',
+                  color: '#4B5563',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div style={{ padding: '18px 22px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              {(productDetailsModalOrder.items || []).map((item) => {
+                const colorName = item.variant?.color?.name || null;
+                const colorHex = item.variant?.color?.hexCode || null;
+                const sizeName = item.variant?.size?.name || null;
+                const variantLabel =
+                  item.variantName || [colorName, sizeName].filter(Boolean).join(' • ') || null;
+                const itemImg =
+                  item.imageUrl ||
+                  item.variant?.imageUrl ||
+                  item.product?.images?.find((img) => img.isPrimary)?.imageUrl ||
+                  item.product?.images?.[0]?.imageUrl ||
+                  '/images/storefront/prod-gold-rope.jpg';
+                const resolvedSku = item.variant?.sku || item.sku || item.product?.sku || 'N/A';
+
+                return (
+                  <div
+                    key={item.id}
+                    style={{
+                      display: 'flex',
+                      gap: '14px',
+                      padding: '14px',
+                      borderRadius: '12px',
+                      border: '1px solid #E9D5FF',
+                      backgroundColor: '#FFFFFF',
+                      alignItems: 'flex-start',
+                    }}
+                  >
+                    <img
+                      src={itemImg}
+                      alt={item.productName}
+                      style={{
+                        width: '74px',
+                        height: '74px',
+                        borderRadius: '10px',
+                        objectFit: 'cover',
+                        border: '1px solid #E5E7EB',
+                        flexShrink: 0,
+                        backgroundColor: '#FAF5FF',
+                      }}
+                    />
+
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: '14px', fontWeight: 800, color: '#1E1B4B', marginBottom: '6px' }}>
+                        {item.productName}
+                      </div>
+
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '8px' }}>
+                        {variantLabel ? (
+                          <span
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              padding: '3px 10px',
+                              borderRadius: '999px',
+                              backgroundColor: '#F3E8FF',
+                              border: '1px solid #D8B4FE',
+                              color: '#6B21A8',
+                              fontSize: '11.5px',
+                              fontWeight: 700,
+                            }}
+                          >
+                            {colorHex && (
+                              <span
+                                style={{
+                                  width: '10px',
+                                  height: '10px',
+                                  borderRadius: '50%',
+                                  backgroundColor: colorHex,
+                                  border: '1px solid rgba(0,0,0,0.2)',
+                                }}
+                              />
+                            )}
+                            <span>Variant: {variantLabel}</span>
+                          </span>
+                        ) : (
+                          <span
+                            style={{
+                              padding: '3px 10px',
+                              borderRadius: '999px',
+                              backgroundColor: '#F3F4F6',
+                              color: '#4B5563',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                            }}
+                          >
+                            Standard / Default Product
+                          </span>
+                        )}
+
+                        <span
+                          style={{
+                            padding: '3px 10px',
+                            borderRadius: '999px',
+                            backgroundColor: '#EFF6FF',
+                            color: '#1D4ED8',
+                            fontSize: '11.5px',
+                            fontWeight: 700,
+                          }}
+                        >
+                          SKU: {resolvedSku}
+                        </span>
+
+                        <span
+                          style={{
+                            padding: '3px 10px',
+                            borderRadius: '999px',
+                            backgroundColor: '#ECFDF5',
+                            color: '#047857',
+                            fontSize: '11.5px',
+                            fontWeight: 800,
+                          }}
+                        >
+                          Qty: {item.quantity}
+                        </span>
+                      </div>
+
+                      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                        <div style={{ fontSize: '12px', color: '#4B5563' }}>
+                          Unit: <strong>₹{parseFloat(item.price || 0).toLocaleString('en-IN')}</strong> • Line Total:{' '}
+                          <strong style={{ color: '#1E1B4B' }}>₹{parseFloat(item.totalPrice || 0).toLocaleString('en-IN')}</strong>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          {item.productId && (
+                            <Link
+                              href={`/admin/products/${item.productId}/edit`}
+                              style={{
+                                padding: '5px 10px',
+                                borderRadius: '6px',
+                                backgroundColor: '#7E22CE',
+                                color: '#FFFFFF',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                textDecoration: 'none',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                              }}
+                            >
+                              <ExternalLink size={12} />
+                              <span>Admin Product Page</span>
+                            </Link>
+                          )}
+                          {item.product?.slug && (
+                            <Link
+                              href={`/products/${item.product.slug}`}
+                              target="_blank"
+                              style={{
+                                padding: '5px 10px',
+                                borderRadius: '6px',
+                                backgroundColor: '#F3F4F6',
+                                border: '1px solid #E5E7EB',
+                                color: '#374151',
+                                fontSize: '11.5px',
+                                fontWeight: 700,
+                                textDecoration: 'none',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                              }}
+                            >
+                              <Eye size={12} />
+                              <span>Storefront View</span>
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div
+              style={{
+                padding: '14px 22px',
+                borderTop: '1px solid #E5E7EB',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                backgroundColor: '#F9FAFB',
+              }}
+            >
+              <Link
+                href={`/admin/orders/${productDetailsModalOrder.id}`}
+                style={{
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  color: '#7E22CE',
+                  textDecoration: 'none',
+                }}
+              >
+                Open Full Order Page →
+              </Link>
+              <button
+                type="button"
+                onClick={() => setProductDetailsModalOrder(null)}
+                style={{
+                  padding: '8px 18px',
+                  borderRadius: '8px',
+                  border: '1px solid #D1D5DB',
+                  backgroundColor: '#FFFFFF',
+                  color: '#374151',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                }}
+              >
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

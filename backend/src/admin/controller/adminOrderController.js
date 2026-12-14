@@ -1,4 +1,4 @@
-import { Order, OrderItem, Payment, Shipment, Product, ProductImage, User, sequelize } from '../../models/index.js';
+import { Order, OrderItem, Payment, Shipment, Product, ProductImage, ProductVariant, Color, Size, User, sequelize } from '../../models/index.js';
 import shiprocketService from '../../services/shiprocketService.js';
 import shiprocketCronService from '../../services/shiprocketCronService.js';
 import mailService from '../../services/mailService.js';
@@ -70,8 +70,17 @@ export const adminOrderController = {
               {
                 model: Product,
                 as: 'product',
-                attributes: ['id', 'name', 'slug', 'price', 'salePrice'],
+                attributes: ['id', 'name', 'slug', 'sku', 'price', 'salePrice'],
                 include: [{ model: ProductImage, as: 'images', attributes: ['id', 'imageUrl', 'isPrimary'] }],
+              },
+              {
+                model: ProductVariant,
+                as: 'variant',
+                attributes: ['id', 'sku', 'price', 'salePrice', 'imageUrl', 'colorId', 'sizeId'],
+                include: [
+                  { model: Color, as: 'color', attributes: ['id', 'name', 'hexCode'] },
+                  { model: Size, as: 'size', attributes: ['id', 'name'] },
+                ],
               },
             ],
           },
@@ -119,8 +128,17 @@ export const adminOrderController = {
               {
                 model: Product,
                 as: 'product',
-                attributes: ['id', 'name', 'slug', 'price', 'salePrice'],
+                attributes: ['id', 'name', 'slug', 'sku', 'price', 'salePrice'],
                 include: [{ model: ProductImage, as: 'images', attributes: ['id', 'imageUrl', 'isPrimary'] }],
+              },
+              {
+                model: ProductVariant,
+                as: 'variant',
+                attributes: ['id', 'sku', 'price', 'salePrice', 'imageUrl', 'colorId', 'sizeId'],
+                include: [
+                  { model: Color, as: 'color', attributes: ['id', 'name', 'hexCode'] },
+                  { model: Size, as: 'size', attributes: ['id', 'name'] },
+                ],
               },
             ],
           },

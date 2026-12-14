@@ -1,5 +1,5 @@
 import { Op } from 'sequelize';
-import { Order, OrderItem, Payment, Shipment, Product, ProductImage, Coupon, Cart, CartItem, User, sequelize } from '../models/index.js';
+import { Order, OrderItem, Payment, Shipment, Product, ProductImage, ProductVariant, Coupon, Cart, CartItem, User, sequelize } from '../models/index.js';
 import razorpayService from '../services/razorpayService.js';
 import shiprocketService from '../services/shiprocketService.js';
 import mailService from '../services/mailService.js';
@@ -577,12 +577,21 @@ export const orderController = {
         const itemPrice = parseFloat(item.price || 0);
         const itemLineTotal = itemPrice * itemQty;
         const prodId = item.productId || item.id || null;
-        const rawSku = item.sku || item.variantSku || item.slug || `SKU-${prodId || Date.now()}`;
+        const varId = item.variantId && isUuid(String(item.variantId)) ? String(item.variantId).trim() : null;
+        const computedVariantName =
+          item.variantName ||
+          item.metaSubtitle ||
+          [item.selectedColor, item.selectedSize].filter(Boolean).join(' • ') ||
+          null;
+        const rawSku = item.variantSku || item.sku || item.slug || `SKU-${prodId || Date.now()}`;
 
         const record = await OrderItem.create(
           {
             orderId: newOrder.id,
             productId: prodId,
+            variantId: varId,
+            variantName: computedVariantName ? String(computedVariantName).slice(0, 255) : null,
+            imageUrl: item.imageUrl || item.image || null,
             productName: String(item.productName || item.name || 'Jewellery Item').slice(0, 255),
             sku: String(rawSku).slice(0, 255),
             price: itemPrice,
@@ -593,7 +602,14 @@ export const orderController = {
         );
         orderItemRecords.push(record);
 
-        // Deduct inventory stock from Product
+        // Deduct inventory stock from Variant (if ordered) and Product
+        if (varId) {
+          const variant = await ProductVariant.findByPk(varId, { transaction });
+          if (variant) {
+            const newVarStock = Math.max(0, (variant.stock || 0) - itemQty);
+            await variant.update({ stock: newVarStock }, { transaction });
+          }
+        }
         if (prodId && isUuid(String(prodId))) {
           const product = await Product.findByPk(prodId, { transaction });
           if (product) {

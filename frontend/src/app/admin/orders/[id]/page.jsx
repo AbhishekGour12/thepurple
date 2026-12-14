@@ -304,11 +304,26 @@ export default function AdminOrderDetailPage() {
             </h2>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              {items.map((item) => (
+              {items.map((item) => {
+                const colorName = item.variant?.color?.name || null;
+                const colorHex = item.variant?.color?.hexCode || null;
+                const sizeName = item.variant?.size?.name || null;
+                const variantLabel =
+                  item.variantName || [colorName, sizeName].filter(Boolean).join(' • ') || null;
+                const itemImg =
+                  item.imageUrl ||
+                  item.variant?.imageUrl ||
+                  item.product?.image ||
+                  item.product?.images?.find((img) => img.isPrimary)?.imageUrl ||
+                  item.product?.images?.[0]?.imageUrl ||
+                  '/images/storefront/prod-gold-rope.jpg';
+                const resolvedSku = item.variant?.sku || item.sku || item.product?.sku || 'N/A';
+
+                return (
                 <div key={item.id} style={{ display: 'flex', alignItems: 'center', gap: '14px', paddingBottom: '14px', borderBottom: '1px solid #F3F4F6' }}>
-                  <div style={{ width: '56px', height: '56px', borderRadius: '10px', backgroundColor: '#FAF5FF', border: '1px solid #E5E7EB', overflow: 'hidden', flexShrink: 0 }}>
+                  <div style={{ width: '64px', height: '64px', borderRadius: '10px', backgroundColor: '#FAF5FF', border: '1px solid #E5E7EB', overflow: 'hidden', flexShrink: 0 }}>
                     <img
-                      src={item.product?.image || (Array.isArray(item.product?.images) && item.product.images[0]?.imageUrl) || '/images/storefront/prod-gold-rope.jpg'}
+                      src={itemImg}
                       alt={item.productName}
                       style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                     />
@@ -316,19 +331,47 @@ export default function AdminOrderDetailPage() {
 
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '13.5px', fontWeight: 700, color: '#1E1B4B' }}>{item.productName}</div>
+                    {variantLabel && (
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', marginTop: '4px', marginBottom: '4px', padding: '2px 9px', borderRadius: '999px', backgroundColor: '#F3E8FF', border: '1px solid #D8B4FE', color: '#6B21A8', fontSize: '11px', fontWeight: 700 }}>
+                        {colorHex && (
+                          <span style={{ width: '9px', height: '9px', borderRadius: '50%', backgroundColor: colorHex, border: '1px solid rgba(0,0,0,0.2)' }} />
+                        )}
+                        <span>Variant: {variantLabel}</span>
+                      </div>
+                    )}
                     <div style={{ fontSize: '11.5px', color: '#6B7280' }}>
-                      SKU: {item.sku} | Unit Price: ₹{parseFloat(item.price || 0).toLocaleString('en-IN')}
+                      SKU: {resolvedSku} | Unit Price: ₹{parseFloat(item.price || 0).toLocaleString('en-IN')}
                     </div>
                   </div>
 
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: '12px', color: '#6B7280' }}>Qty: {item.quantity}</div>
-                    <div style={{ fontSize: '14px', fontWeight: 800, color: '#1E1B4B' }}>
-                      ₹{parseFloat(item.totalPrice || 0).toLocaleString('en-IN')}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }}>
+                    {item.productId && (
+                      <Link
+                        href={`/admin/products/${item.productId}/edit`}
+                        style={{
+                          padding: '6px 10px',
+                          borderRadius: '7px',
+                          backgroundColor: '#F3E8FF',
+                          border: '1px solid #D8B4FE',
+                          color: '#7E22CE',
+                          fontSize: '11.5px',
+                          fontWeight: 700,
+                          textDecoration: 'none',
+                        }}
+                      >
+                        Product Details
+                      </Link>
+                    )}
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: '12px', color: '#6B7280' }}>Qty: {item.quantity}</div>
+                      <div style={{ fontSize: '14px', fontWeight: 800, color: '#1E1B4B' }}>
+                        ₹{parseFloat(item.totalPrice || 0).toLocaleString('en-IN')}
+                      </div>
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Financial Breakdown */}
