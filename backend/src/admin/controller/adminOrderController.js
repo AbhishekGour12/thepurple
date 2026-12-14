@@ -76,7 +76,7 @@ export const adminOrderController = {
               {
                 model: ProductVariant,
                 as: 'variant',
-                attributes: ['id', 'sku', 'price', 'salePrice', 'imageUrl', 'colorId', 'sizeId'],
+                attributes: ['id', 'sku', 'name', 'mrp', 'salePrice', 'imageUrl', 'colorId', 'sizeId'],
                 include: [
                   { model: Color, as: 'color', attributes: ['id', 'name', 'hexCode'] },
                   { model: Size, as: 'size', attributes: ['id', 'name'] },
@@ -134,7 +134,7 @@ export const adminOrderController = {
               {
                 model: ProductVariant,
                 as: 'variant',
-                attributes: ['id', 'sku', 'price', 'salePrice', 'imageUrl', 'colorId', 'sizeId'],
+                attributes: ['id', 'sku', 'name', 'mrp', 'salePrice', 'imageUrl', 'colorId', 'sizeId'],
                 include: [
                   { model: Color, as: 'color', attributes: ['id', 'name', 'hexCode'] },
                   { model: Size, as: 'size', attributes: ['id', 'name'] },
