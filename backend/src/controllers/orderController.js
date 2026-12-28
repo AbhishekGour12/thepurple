@@ -602,21 +602,25 @@ export const orderController = {
         );
         orderItemRecords.push(record);
 
-        // Deduct inventory stock from Variant (if ordered) and Product
+        // Deduct inventory stock from Variant (if ordered) and Product using row-level lock on PostgreSQL
+        const deductLockedStock = async (Model, id) => {
+          const queryOpts =
+            sequelize.getDialect() === 'postgres'
+              ? { transaction, lock: transaction.LOCK.UPDATE }
+              : { transaction };
+          const row = await Model.findByPk(id, queryOpts);
+          if (!row) return false;
+          const newStock = Math.max(0, (row.stock || 0) - itemQty);
+          await row.update({ stock: newStock }, { transaction });
+          return true;
+        };
+
         if (varId) {
-          const variant = await ProductVariant.findByPk(varId, { transaction });
-          if (variant) {
-            const newVarStock = Math.max(0, (variant.stock || 0) - itemQty);
-            await variant.update({ stock: newVarStock }, { transaction });
-          }
+          await deductLockedStock(ProductVariant, varId);
         }
         if (prodId && isUuid(String(prodId))) {
-          const product = await Product.findByPk(prodId, { transaction });
-          if (product) {
-            const newStock = Math.max(0, (product.stock || 0) - itemQty);
-            await product.update({ stock: newStock }, { transaction });
-            updatedProductIds.push(prodId);
-          }
+          const updated = await deductLockedStock(Product, prodId);
+          if (updated) updatedProductIds.push(prodId);
         }
       }
 
